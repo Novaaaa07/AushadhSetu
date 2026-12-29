@@ -26,7 +26,7 @@ const caveat = Caveat({
 });
 
 export const metadata = {
-  title: "AushadhiScan — Smart Medicine & Prescription App",
+  title: "AushadhSetu — Smart Medicine & Prescription App",
   description:
     "Mobile-first prescription scanner, active-salt overlap detector, 176+ Indian medicine encyclopedia, and trilingual pill planner.",
   manifest: "/manifest.json",

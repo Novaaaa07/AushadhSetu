@@ -1,62 +1,48 @@
-# AushadhiScan — Offline-First Prescription Safety & Vernacular Pill Planner
+# AushadhSetu — Smart Prescription Safety, Salt Audit & Vernacular Pill App
 
-**AushadhiScan** helps Indian patients and family caregivers audit prescriptions for **hidden duplicate active salts** (e.g., *Dolo 650* + *Combiflam* + *Sinarest* stacking Paracetamol above safe limits), verify blurry handwritten OCR lines side-by-side, and listen to a daily meal-anchored pill schedule in **English or Hindi/Hinglish**.
+**AushadhSetu** ("Medication Bridge") helps patients and caregivers scan handwritten prescriptions, highlight every **Active Salt Composition**, flag **duplicate/repeating active salts** (e.g., *PCM 500* + *Aceclo + Para* or *Dolo 650* + *Combiflam*), and search **176+ Indian essential medicines + OpenFDA live drug labels** in **English, हिन्दी (Devanagari), and Hinglish**.
 
 ---
 
-## Key Features
+## Core Features
 
-- **Split-Screen Prescription Audit:** Inspect uploaded prescription photos (with zoom, rotation, and high-contrast ink filter) or 3 built-in OPD scenarios side-by-side against extracted medicines.
-- **Deterministic Active-Salt Safety Engine (SQLite + Python):**
-  - Maps 31+ common Indian medicine brands to exact active salts and daily mg loads.
-  - Flags **Duplicate Active Salts**, **Cumulative Daily Dose Overloads** (e.g., Paracetamol > 2000 mg warning), **Drug Interactions** (Diclofenac + Aspirin bleeding risk, Ciprofloxacin + Calcium chelation gap), and **Low-OCR Handwriting Confidence** (`< 75%` amber review queue).
-- **Human-in-the-Loop Verification:** Edit medicine names, frequency (`1-0-1`, `1-1-1`, `SOS`), or meal timing (`AC`, `PC`, `HS`) and click **Recheck Safety** to recompute alerts instantaneously.
-- **Vernacular Voice Pill Timeline & Caregiver Print:** Breakfast / Lunch / Night / SOS buckets with `48x48dp` large checkboxes, browser Web Speech API audio playback (`en-IN` / `hi-IN`), and clean A4 print layout.
-- **Offline-First PWA Architecture:** Service worker caching + device `IndexedDB` saved prescription cabinet + standalone JS safety engine mirror so the app continues auditing even offline or when deployed standalone on Vercel.
+- **Firebase Auth + 3-Language Onboarding:** Google Account popup (`signInWithPopup`) + Mobile Number OTP login (`RecaptchaVerifier`), followed by first-time language selection (`English` / `हिन्दी` / `Hinglish`), changeable afterward inside **Settings**.
+- **Figma Mobile-First App UI:** Sticky top header (`Scan / Upload` + `Login / Profile Settings` always pinned on scroll), floating center-FAB bottom app nav, and `Photo` vs `Lines` inspection toggle (`Zoom`, `Rotate`, `Contrast`).
+- **Deterministic Active-Salt Engine (SQLite + FastAPI):**
+  - 176 seeded Indian NLEM & pharmacy medicines + 8 clinical drug-drug interaction rules (*NSAID + Aspirin*, *Calcium + Iron (IFA)* absorption gap, *Calcium + Ciprofloxacin*, *Nitrate + Sildenafil*).
+  - Prominence Red/Amber Repeat-Salt alert card at top + per-medicine `Salt Composition` badges highlighting duplicate salts.
+- **Open-Source Medicine Encyclopedia:** Search any drug to view **Salt Composition**, **How it Works (Mechanism)**, and **Common Uses** in all 3 languages, with automatic live **OpenFDA API** fallback.
+- **Offline-First PWA & Bilingual Voice:** Web Speech API audio (`en-IN` / `hi-IN`), caregiver checklist, `IndexedDB` vault, and A4 print layout.
 
 ---
 
 ## Architecture
 
 ```
-aushadhiscan/
+aushadhiscan/ (AushadhSetu workspace)
 ├── backend/
-│   ├── drug_db.py          # SQLite schema & 31 seeded Indian medicines + interaction rules
-│   ├── safety_engine.py    # Levenshtein fuzzy matcher, daily mg calculator & bilingual scripts
-│   ├── ocr_extractor.py    # Optional Gemini Vision OCR extractor + offline demo scenarios
-│   ├── main.py             # FastAPI REST endpoints (/api/samples, /api/analyze-prescription, /api/recheck-safety)
-│   └── requirements.txt
+│   ├── drug_db.py          # SQLite (aushadhsetu.db) · 176 medicines, interactions & auth tables
+│   ├── med_catalog.json    # Shared 176 open-source Indian essential medicine dataset
+│   ├── safety_engine.py    # Levenshtein fuzzy matching, daily mg load & trilingual output
+│   ├── ocr_extractor.py    # Optional Gemini Vision OCR + real & clinical sample cases
+│   └── main.py             # FastAPI API (/api/medicines/lookup + OpenFDA, /api/auth/*, /api/recheck-safety)
 ├── frontend/
-│   ├── app/                # Next.js 16 App Router (Warm Clinical Clarity theme)
-│   ├── components/         # PrescriptionViewer, SafetyReviewPanel, PillTimeline
-│   ├── lib/                # IndexedDB cabinet & client-side offline safety mirror
-│   └── public/             # PWA manifest.json, icon.svg, Service Worker (sw.js)
-└── start.ps1               # Windows launcher for FastAPI + Next.js
+│   ├── app/                # Next.js 16 App Router (Figma Remio Cobalt/Ice theme)
+│   ├── components/         # AuthGate, SmartScanStudio, SafetyReviewPanel, SaltCatalogView, PillTimeline
+│   ├── lib/                # firebaseClient, i18n (3 languages), offlineDb (IndexedDB), medCatalog100.json
+│   └── public/             # manifest.json, sw.js, icon.svg, samples/ayush-prescription.jpg
+└── start.ps1               # Windows launcher (FastAPI port 8000 + Next.js port 3000)
 ```
 
 ---
 
-## Local Setup & Run
+## Quick Run (Windows PowerShell)
 
-### 1. Quick Launch (Windows PowerShell)
 ```powershell
 .\start.ps1
 ```
 
-### 2. Manual Run
-**Backend (FastAPI on port 8000):**
-```powershell
-cd backend
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
-```
-*(Optional: set `$env:GEMINI_API_KEY="your-key"` before starting to enable Gemini Vision OCR on uploaded photos.)*
+- **Frontend App:** `http://localhost:3000` (configure optional Firebase keys in `frontend/.env.local` using `frontend/.env.local.example`)
+- **Backend Docs:** `http://127.0.0.1:8000/docs`
 
-**Frontend (Next.js PWA on port 3000):**
-```powershell
-cd frontend
-npm run dev
-```
-
----
-
-> **Disclaimer:** AushadhiScan is an informational safety aid only and does not replace professional medical advice. Always confirm unclear handwriting and dosage changes with a qualified doctor or licensed pharmacist.
+> **Disclaimer:** AushadhSetu is an informational safety aid only. Always verify unclear handwriting and dosage changes with a qualified doctor or licensed pharmacist.

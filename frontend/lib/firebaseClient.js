@@ -46,9 +46,9 @@ export async function signInWithFirebaseGoogle() {
 export function createPhoneRecaptcha(containerId = "firebase-recaptcha-container") {
   const auth = getFirebaseAuth();
   if (!auth || typeof window === "undefined") return null;
-  if (window._aushadhiRecaptchaVerifier) {
+  if (window._aushadhSetuRecaptchaVerifier) {
     try {
-      window._aushadhiRecaptchaVerifier.clear();
+      window._aushadhSetuRecaptchaVerifier.clear();
     } catch {
       // Ignore cleanup issues
     }
@@ -56,7 +56,7 @@ export function createPhoneRecaptcha(containerId = "firebase-recaptcha-container
   const verifier = new RecaptchaVerifier(auth, containerId, {
     size: "invisible",
   });
-  window._aushadhiRecaptchaVerifier = verifier;
+  window._aushadhSetuRecaptchaVerifier = verifier;
   return verifier;
 }
 

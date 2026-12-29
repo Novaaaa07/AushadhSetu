@@ -27,7 +27,7 @@ from safety_engine import analyze_prescription
 init_db()
 
 app = FastAPI(
-    title="AushadhiScan Clinical Safety & Drug Info API",
+    title="AushadhSetu Clinical Safety & Drug Info API",
     description="Open-source medicine encyclopedia (176+ meds + OpenFDA), Rx safety auditor, and mobile auth API.",
     version="2.0.0",
 )
@@ -98,7 +98,7 @@ def _query_openfda_fallback(query: str):
     term = urllib.parse.quote(query.strip())
     url = f"https://api.fda.gov/drug/label.json?search=openfda.generic_name:{term}+openfda.brand_name:{term}&limit=3"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AushadhiScan/2.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "AushadhSetu/2.0"})
         with urllib.request.urlopen(req, timeout=6) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         out = []

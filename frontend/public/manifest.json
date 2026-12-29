@@ -1,11 +1,11 @@
 {
-  "name": "AushadhiScan — Prescription Safety & Pill Planner",
-  "short_name": "AushadhiScan",
-  "description": "Offline-first AI prescription safety checker, duplicate salt alert engine, and bilingual Hindi/English pill timeline.",
+  "name": "AushadhSetu — Prescription Safety & Pill Planner",
+  "short_name": "AushadhSetu",
+  "description": "Offline-first prescription safety checker, duplicate active-salt overlap detector, 176+ medicine encyclopedia, and trilingual pill timeline.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FBFBF8",
-  "theme_color": "#0F766E",
+  "background_color": "#F7F9FC",
+  "theme_color": "#246BFD",
   "icons": [
     {
       "src": "/icon.svg",

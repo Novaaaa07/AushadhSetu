@@ -1,4 +1,4 @@
-Write-Host "Starting AushadhiScan Backend (port 8000) and Frontend (port 3000)..." -ForegroundColor Cyan
+Write-Host "Starting AushadhSetu Backend (port 8000) and Frontend (port 3000)..." -ForegroundColor Cyan
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $backendDir = Join-Path $root "backend"

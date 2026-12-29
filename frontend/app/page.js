@@ -37,7 +37,7 @@ import {
 } from "../lib/safetyFallback";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-const USER_STORAGE_KEY = "aushadhiscan_user_v2";
+const USER_STORAGE_KEY = "aushadhsetu_user_v2";
 
 function buildInitialBundle() {
   const sample = FALLBACK_SAMPLES[0];
@@ -178,7 +178,7 @@ export default function HomePage() {
       const prefKey = fbUser.uid || fbUser.email || fbUser.phoneNumber;
       let storedLang = "";
       try {
-        storedLang = window.localStorage.getItem(`aushadhiscan_lang_${prefKey}`) || "";
+        storedLang = window.localStorage.getItem(`aushadhsetu_lang_${prefKey}`) || "";
       } catch {
         storedLang = "";
       }
@@ -599,7 +599,7 @@ export default function HomePage() {
             </div>
             <div>
               <span className="text-base font-extrabold tracking-tight text-slate-900 block leading-tight">
-                AushadhiScan
+                AushadhSetu
               </span>
               <span className="text-[11px] font-semibold text-slate-500">
                 {user?.name
@@ -667,7 +667,7 @@ export default function HomePage() {
       {/* Print-Only Header */}
       <div className="hidden print:block border-b-2 border-slate-800 pb-4 mb-6 px-4 pt-2">
         <h1 className="text-xl font-extrabold text-slate-900">
-          AushadhiScan — Caregiver Daily Pill Sheet
+          AushadhSetu — Caregiver Daily Pill Sheet
         </h1>
         <p className="text-sm text-slate-700 mt-1">
           Patient: {prescription?.patient} · Clinic: {prescription?.clinic} · Date: {prescription?.date}

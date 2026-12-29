@@ -1,4 +1,4 @@
-const DB_NAME = "aushadhiscan_pwa_db";
+const DB_NAME = "aushadhsetu_pwa_db";
 const DB_VERSION = 1;
 const STORE_NAME = "prescriptions";
 

@@ -40,7 +40,7 @@ const LANGUAGE_CHOICES = [
 function loadSavedLang(userKey) {
   if (typeof window === "undefined" || !userKey) return "";
   try {
-    return window.localStorage.getItem(`aushadhiscan_lang_${userKey}`) || "";
+    return window.localStorage.getItem(`aushadhsetu_lang_${userKey}`) || "";
   } catch {
     return "";
   }
@@ -49,7 +49,7 @@ function loadSavedLang(userKey) {
 export function saveUserLangPref(userKey, language) {
   if (typeof window === "undefined" || !userKey || !language) return;
   try {
-    window.localStorage.setItem(`aushadhiscan_lang_${userKey}`, language);
+    window.localStorage.setItem(`aushadhsetu_lang_${userKey}`, language);
   } catch {
     // Ignore storage quota issues
   }
@@ -293,7 +293,7 @@ export default function AuthGate({
               </div>
               <div>
                 <span className="text-lg font-extrabold tracking-tight block leading-none">
-                  AushadhiScan
+                  AushadhSetu
                 </span>
                 <span className="text-[11px] font-medium text-blue-100">
                   Smart Medicine Companion
@@ -588,7 +588,7 @@ export default function AuthGate({
                 onClick={handleFinishLanguage}
                 className="w-full flex items-center justify-center gap-2 rounded-full bg-[#246BFD] px-5 py-3.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 hover:bg-[#1B55DB] transition cursor-pointer"
               >
-                <span>Open AushadhiScan App</span>
+                <span>Open AushadhSetu App</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>

@@ -1,4 +1,4 @@
-const CACHE_NAME = "aushadhiscan-pwa-v1";
+const CACHE_NAME = "aushadhsetu-pwa-v1";
 const APP_SHELL = ["/", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
