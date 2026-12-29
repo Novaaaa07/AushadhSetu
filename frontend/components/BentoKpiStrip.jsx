@@ -1,13 +1,45 @@
 "use client";
 
 import React from "react";
+import { Activity, AlertOctagon, CheckCircle2, FileSearch, Pill } from "lucide-react";
+
+import { pickLang } from "../lib/i18n";
+
+function RingGauge({ percent, strokeColor, trackColor = "#E6ECF5", label }) {
+  const r = 21;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, percent));
+  const offset = c - (clamped / 100) * c;
+
+  return (
+    <div className="relative flex h-13 w-13 shrink-0 items-center justify-center">
+      <svg className="h-13 w-13 -rotate-90" viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r={r} fill="none" stroke={trackColor} strokeWidth="5" />
+        <circle
+          cx="26"
+          cy="26"
+          r={r}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          className="transition-all duration-500"
+        />
+      </svg>
+      <span className="absolute text-[11px] font-extrabold tabular-nums text-slate-900">
+        {label}
+      </span>
+    </div>
+  );
+}
 
 export default function BentoKpiStrip({ items, alerts, summary, timeline, takenMap, lang }) {
   const highRisk = summary?.high_risk_alerts || 0;
   const reviewNeeded = summary?.review_needed_count || 0;
   const totalMeds = summary?.total_medicines || items.length || 0;
   const verifiedLines = Math.max(0, totalMeds - reviewNeeded);
-  const verifyPct = totalMeds > 0 ? Math.round((verifiedLines / totalMeds) * 100) : 100;
 
   const saltTotals = summary?.salt_daily_totals || [];
   const topSalt = [...saltTotals].sort((a, b) => b.total_mg - a.total_mg)[0];
@@ -22,56 +54,52 @@ export default function BentoKpiStrip({ items, alerts, summary, timeline, takenM
   );
   const takenCount = allSlots.filter((key) => takenMap[key]).length;
   const adherencePct = allSlots.length > 0 ? Math.round((takenCount / allSlots.length) * 100) : 0;
+  const safetyScore = Math.max(20, 100 - highRisk * 40 - reviewNeeded * 12);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-[#161615] bg-[#FFFDF9] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D4CEC1] print:hidden">
-      {/* Cell 1: High-Contrast Carbon Anchor Block */}
-      <div className="bg-[#161615] p-4 text-[#F4F1EA] flex flex-col justify-between gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-stone-400">
-            {lang === "hi" ? "01 // SURAKSHA STATUS" : "01 // SAFETY STATUS"}
-          </span>
-          <span
-            className={`h-2 w-2 rounded-full ${
-              highRisk > 0 ? "bg-[#E13B22]" : "bg-[#22C55E]"
-            }`}
-          />
+    <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 print:hidden">
+      {/* 1. Safety Status Ring */}
+      <div className="figma-card rounded-2xl p-4 flex items-center justify-between gap-2">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
+            {highRisk > 0 ? (
+              <AlertOctagon className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+            )}
+            <span className="truncate">
+              {pickLang(lang, { en: "Safety Audit", hi: "सुरक्षा जाँच", hinglish: "Suraksha Check" })}
+            </span>
+          </div>
+          <p className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+            {highRisk > 0
+              ? `${highRisk} ${pickLang(lang, { en: "High Risk", hi: "गंभीर खतरा", hinglish: "High Alert" })}`
+              : pickLang(lang, { en: "Safe", hi: "सुरक्षित", hinglish: "Safe" })}
+          </p>
+          <p className="text-[11px] text-slate-400 truncate">
+            {alerts.length} {pickLang(lang, { en: "active flags", hi: "अलर्ट", hinglish: "flags" })}
+          </p>
         </div>
 
-        <div>
-          <p
-            className={`font-editorial text-2xl font-bold tracking-tight ${
-              highRisk > 0 ? "text-[#FF6B52]" : "text-[#4ADE80]"
-            }`}
-          >
-            {highRisk > 0
-              ? `${highRisk} ${lang === "hi" ? "High Alert" : "High Risk"}`
-              : lang === "hi"
-              ? "Safe Schedule"
-              : "All Clear"}
-          </p>
-          <p className="font-mono text-[11px] text-stone-300 mt-0.5">
-            {alerts.length > 0
-              ? `${alerts.length} ${lang === "hi" ? "clinical flags active" : "active audit flags"}`
-              : lang === "hi"
-              ? "Zero overlapping salts"
-              : "Zero duplicate salts"}
-          </p>
-        </div>
+        <RingGauge
+          percent={safetyScore}
+          strokeColor={highRisk > 0 ? "#EF4444" : "#10B981"}
+          trackColor={highRisk > 0 ? "#FEE2E2" : "#D1FAE5"}
+          label={`${safetyScore}%`}
+        />
       </div>
 
-      {/* Cell 2: Peak Active Salt Daily Load Bar */}
-      <div className="p-4 flex flex-col justify-between gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-stone-500">
-            {lang === "hi" ? "02 // SALT LOAD" : "02 // PEAK SALT"}
+      {/* 2. Peak Salt Load */}
+      <div className="figma-card rounded-2xl p-4 flex flex-col justify-between gap-2">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 truncate">
+            <Activity className="h-3.5 w-3.5 text-[#246BFD] shrink-0" />
+            {pickLang(lang, { en: "Peak Salt", hi: "दैनिक सॉल्ट", hinglish: "Peak Salt" })}
           </span>
           {focusSalt ? (
             <span
-              className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                saltOverLimit
-                  ? "bg-[#E13B22] text-white"
-                  : "bg-[#EAE5DA] text-[#161615]"
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${
+                saltOverLimit ? "bg-rose-100 text-rose-700" : "bg-[#EEF4FF] text-[#246BFD]"
               }`}
             >
               {focusSalt.salt}
@@ -80,19 +108,14 @@ export default function BentoKpiStrip({ items, alerts, summary, timeline, takenM
         </div>
 
         <div>
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="font-mono text-2xl font-bold tracking-tight text-[#161615] tabular-nums">
-              {focusSalt ? `${focusSalt.total_mg}` : "0"}
-              <span className="text-xs font-semibold text-stone-500 ml-1">mg/day</span>
-            </p>
-            <span className="font-mono text-[10px] text-stone-500">
-              ref {focusLimit}mg
-            </span>
-          </div>
-          <div className="mt-2.5 h-1.5 w-full bg-[#EAE5DA] overflow-hidden">
+          <p className="text-base sm:text-lg font-extrabold tabular-nums text-slate-900">
+            {focusSalt ? `${focusSalt.total_mg} mg` : "0 mg"}{" "}
+            <span className="text-[11px] font-medium text-slate-400">/ {focusLimit}mg</span>
+          </p>
+          <div className="mt-2 h-2 w-full rounded-full bg-slate-100 overflow-hidden">
             <div
-              className={`h-full transition-all duration-500 ${
-                saltOverLimit ? "bg-[#E13B22]" : "bg-[#161615]"
+              className={`h-full rounded-full transition-all duration-500 ${
+                saltOverLimit ? "bg-rose-500" : "bg-[#246BFD]"
               }`}
               style={{ width: `${saltPct}%` }}
             />
@@ -100,72 +123,68 @@ export default function BentoKpiStrip({ items, alerts, summary, timeline, takenM
         </div>
       </div>
 
-      {/* Cell 3: Handwriting OCR Verification */}
-      <div className="p-4 flex flex-col justify-between gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-stone-500">
-            {lang === "hi" ? "03 // LIKHAI CHECK" : "03 // OCR VERIFY"}
+      {/* 3. OCR Handwriting Check */}
+      <div className="figma-card rounded-2xl p-4 flex flex-col justify-between gap-2">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 truncate">
+            <FileSearch className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+            {pickLang(lang, { en: "Handwriting", hi: "लिखाई जाँच", hinglish: "OCR Check" })}
           </span>
           <span
-            className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase whitespace-nowrap ${
-              reviewNeeded > 0
-                ? "bg-amber-200 text-[#161615]"
-                : "bg-[#1B5E3F] text-white"
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap shrink-0 ${
+              reviewNeeded > 0 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"
             }`}
           >
-            {reviewNeeded > 0 ? `${reviewNeeded} CHECK` : "VERIFIED"}
+            {reviewNeeded > 0 ? `${reviewNeeded} Verify` : "Clear"}
           </span>
         </div>
 
         <div>
-          <div className="flex items-baseline justify-between">
-            <p className="font-mono text-2xl font-bold text-[#161615] tabular-nums">
-              {verifiedLines}/{totalMeds}
-              <span className="text-xs font-sans font-semibold text-stone-500 ml-1.5">
-                {lang === "hi" ? "Confirmed" : "Clear"}
-              </span>
-            </p>
-            <span className="font-mono text-xs font-bold text-stone-600">{verifyPct}%</span>
-          </div>
-          <div className="mt-2.5 flex gap-1">
+          <p className="text-base sm:text-lg font-extrabold tabular-nums text-slate-900">
+            {verifiedLines} / {totalMeds}{" "}
+            <span className="text-xs font-semibold text-slate-500">
+              {pickLang(lang, { en: "Verified", hi: "सत्यापित", hinglish: "Verified" })}
+            </span>
+          </p>
+          <div className="mt-2 flex gap-1">
             {items.map((it) => (
               <span
                 key={it.id}
-                className={`h-1.5 flex-1 ${
-                  it.needs_review ? "bg-amber-500" : "bg-[#1B5E3F]"
+                className={`h-2 flex-1 rounded-full ${
+                  it.needs_review ? "bg-amber-400" : "bg-emerald-500"
                 }`}
-                title={it.matched_name}
               />
             ))}
           </div>
         </div>
       </div>
 
-      {/* Cell 4: Today's Dose Adherence */}
-      <div className="p-4 flex flex-col justify-between gap-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-stone-500">
-            {lang === "hi" ? "04 // AAJ KI DAWAI" : "04 // ADHERENCE"}
-          </span>
-          <span className="font-mono text-xs font-bold text-[#1B5E3F] tabular-nums">
-            {adherencePct}%
-          </span>
-        </div>
-
-        <div>
-          <p className="font-mono text-2xl font-bold text-[#161615] tabular-nums">
-            {takenCount}/{allSlots.length}
-            <span className="text-xs font-sans font-semibold text-stone-500 ml-1.5">
-              {lang === "hi" ? "Doses Done" : "Doses Taken"}
+      {/* 4. Today's Adherence Donut (Remio Signature Card!) */}
+      <div className="figma-card rounded-2xl p-4 flex items-center justify-between gap-2">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
+            <Pill className="h-3.5 w-3.5 text-[#246BFD] shrink-0" />
+            <span className="truncate">
+              {pickLang(lang, { en: "Adherence", hi: "दवाई प्रगति", hinglish: "Aaj Ki Dose" })}
+            </span>
+          </div>
+          <p className="text-base sm:text-lg font-extrabold tabular-nums text-slate-900">
+            {takenCount} / {allSlots.length}{" "}
+            <span className="text-xs font-semibold text-slate-500">
+              {pickLang(lang, { en: "Taken", hi: "ली गई", hinglish: "Taken" })}
             </span>
           </p>
-          <div className="mt-2.5 h-1.5 w-full bg-[#EAE5DA] overflow-hidden">
-            <div
-              className="h-full bg-[#1B5E3F] transition-all duration-300"
-              style={{ width: `${adherencePct}%` }}
-            />
-          </div>
+          <p className="text-[11px] text-slate-400 truncate">
+            {pickLang(lang, { en: "On track today", hi: "आज का ट्रैक", hinglish: "Daily tracker" })}
+          </p>
         </div>
+
+        <RingGauge
+          percent={adherencePct}
+          strokeColor="#246BFD"
+          trackColor="#E2E8F0"
+          label={`${adherencePct}%`}
+        />
       </div>
     </section>
   );

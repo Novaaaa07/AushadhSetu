@@ -1,59 +1,47 @@
 @import "tailwindcss";
 
 :root {
-  --background: #F4F1EA;
-  --foreground: #161615;
-  --surface: #FFFDF9;
-  --surface-muted: #EAE5DA;
-  --border-ink: #D4CEC1;
-  --vermilion: #E13B22;
-  --forest: #1B5E3F;
-  --ochre: #B45309;
-  --cobalt: #1D4ED8;
+  --background: #F7F9FC;
+  --foreground: #0F172A;
+  --surface: #FFFFFF;
+  --brand-blue: #246BFD;
+  --brand-dark: #1E4FD9;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-serif), Georgia, serif;
+  --font-sans: var(--font-sans), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans);
-  font-feature-settings: "ss01", "cv02";
-}
-
-.font-editorial {
-  font-family: var(--font-serif), Georgia, serif;
+  font-family: var(--font-sans), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
 }
 
 .font-hand {
   font-family: var(--font-caveat), cursive;
 }
 
-.bg-folio-grid {
-  background-color: #EAE5DA;
-  background-image:
-    linear-gradient(to right, rgba(22, 22, 21, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(22, 22, 21, 0.05) 1px, transparent 1px);
-  background-size: 24px 24px;
+.figma-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E6ECF5;
+  box-shadow: 0 6px 24px -8px rgba(30, 79, 217, 0.08);
 }
 
 @keyframes scanLaser {
   0% {
-    top: 8%;
+    top: 10%;
     opacity: 0.5;
   }
   50% {
-    top: 88%;
+    top: 86%;
     opacity: 1;
   }
   100% {
-    top: 8%;
+    top: 10%;
     opacity: 0.5;
   }
 }
@@ -70,7 +58,7 @@ body {
 
   body {
     background: #ffffff !important;
-    color: #161615 !important;
+    color: #0f172a !important;
   }
 
   .print\:hidden {

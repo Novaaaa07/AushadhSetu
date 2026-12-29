@@ -1,10 +1,22 @@
 import json
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import List, Optional
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from drug_db import fetch_all_medicines, get_connection, init_db
+from drug_db import (
+    fetch_all_medicines,
+    get_connection,
+    init_db,
+    search_medicines_db,
+    send_demo_otp,
+    update_user_language,
+    upsert_google_user,
+    verify_demo_otp,
+)
 from ocr_extractor import (
     SAMPLE_PRESCRIPTIONS,
     build_uploaded_fallback_items,
@@ -15,9 +27,9 @@ from safety_engine import analyze_prescription
 init_db()
 
 app = FastAPI(
-    title="AushadhiScan Clinical Safety API",
-    description="Prescription OCR extraction, deterministic active-salt safety verification, and bilingual schedule builder.",
-    version="1.0.0",
+    title="AushadhiScan Clinical Safety & Drug Info API",
+    description="Open-source medicine encyclopedia (176+ meds + OpenFDA), Rx safety auditor, and mobile auth API.",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -46,6 +58,26 @@ class RecheckRequest(BaseModel):
     save_history: bool = False
 
 
+class SendOtpRequest(BaseModel):
+    phone: str
+
+
+class VerifyOtpRequest(BaseModel):
+    phone: str
+    otp: str
+    name: str = ""
+
+
+class GoogleLoginRequest(BaseModel):
+    email: str
+    name: str = ""
+
+
+class UpdateLanguageRequest(BaseModel):
+    user_id: int
+    language: str
+
+
 def save_scan_record(patient_label: str, source_mode: str, analysis: dict):
     conn = get_connection()
     conn.execute(
@@ -61,6 +93,46 @@ def save_scan_record(patient_label: str, source_mode: str, analysis: dict):
     conn.close()
 
 
+def _query_openfda_fallback(query: str):
+    """Fetch open-source public drug monograph from OpenFDA when absent locally."""
+    term = urllib.parse.quote(query.strip())
+    url = f"https://api.fda.gov/drug/label.json?search=openfda.generic_name:{term}+openfda.brand_name:{term}&limit=3"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "AushadhiScan/2.0"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        out = []
+        for idx, rec in enumerate(data.get("results", [])):
+            ofda = rec.get("openfda", {})
+            brand = (ofda.get("brand_name") or [query.title()])[0]
+            generics = ofda.get("generic_name") or []
+            pharm = (ofda.get("pharm_class_epc") or ["OpenFDA Drug Label"])[0]
+            ind = " ".join(rec.get("indications_and_usage", [""])[:1])[:360]
+            mech = " ".join(
+                (rec.get("mechanism_of_action") or rec.get("clinical_pharmacology") or [""])[:1]
+            )[:360]
+            out.append(
+                {
+                    "id": f"fda-{idx}",
+                    "brand_name": brand.title(),
+                    "aliases": [g.lower() for g in generics],
+                    "salts": [{"salt": g.title(), "mg": 0} for g in generics[:3]],
+                    "drug_class": pharm,
+                    "default_meal": "PC",
+                    "working_en": mech or "Clinical pharmacology monograph fetched via OpenFDA Drug Label API.",
+                    "working_hi": mech or "OpenFDA से प्राप्त सक्रिय कार्यप्रणाली जानकारी।",
+                    "working_hinglish": mech or "OpenFDA public drug database se prapt mechanism of action.",
+                    "uses_en": ind or "Consult physician or pharmacist for dosage indications.",
+                    "uses_hi": ind or "कृपया उपयोग के लिए डॉक्टर/फार्मासिस्ट से पुष्टि करें।",
+                    "uses_hinglish": ind or "Doctor ya pharmacist se dose aur use confirm karein.",
+                    "source": "openfda_live",
+                }
+            )
+        return out
+    except (urllib.error.URLError, json.JSONDecodeError, TimeoutError):
+        return []
+
+
 @app.get("/api/health")
 def health():
     meds = fetch_all_medicines()
@@ -70,6 +142,53 @@ def health():
 @app.get("/api/medicines")
 def list_medicines():
     return {"medicines": fetch_all_medicines()}
+
+
+@app.get("/api/medicines/lookup")
+def lookup_medicine(q: str = Query(..., min_length=1)):
+    local_hits = search_medicines_db(q)
+    if local_hits:
+        return {"source": "local_catalog", "results": local_hits}
+    openfda_hits = _query_openfda_fallback(q)
+    return {
+        "source": "openfda_live" if openfda_hits else "not_found",
+        "results": openfda_hits,
+    }
+
+
+@app.post("/api/auth/send-otp")
+def auth_send_otp(payload: SendOtpRequest):
+    digits = "".join(ch for ch in payload.phone if ch.isdigit())
+    if len(digits) < 10:
+        raise HTTPException(status_code=400, detail="Enter a valid 10-digit mobile number")
+    clean, code = send_demo_otp(digits)
+    return {"ok": True, "phone": clean, "demo_otp": code}
+
+
+@app.post("/api/auth/verify-otp")
+def auth_verify_otp(payload: VerifyOtpRequest):
+    user = verify_demo_otp(payload.phone, payload.otp, payload.name)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid OTP code")
+    return {"user": user}
+
+
+@app.post("/api/auth/google")
+def auth_google(payload: GoogleLoginRequest):
+    if "@" not in payload.email:
+        raise HTTPException(status_code=400, detail="Valid Gmail / email address required")
+    user = upsert_google_user(payload.email, payload.name)
+    return {"user": user}
+
+
+@app.patch("/api/auth/language")
+def auth_update_language(payload: UpdateLanguageRequest):
+    if payload.language not in {"en", "hi", "hinglish"}:
+        raise HTTPException(status_code=400, detail="Language must be en, hi, or hinglish")
+    user = update_user_language(payload.user_id, payload.language)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"user": user}
 
 
 @app.get("/api/samples")
@@ -91,6 +210,7 @@ def analyze_sample(sample_id: str):
             "patient": match["patient"],
             "clinic": match["clinic"],
             "date": match["date"],
+            "image_url": match.get("image_url"),
             "notes": match["notes"],
         },
         **analysis,

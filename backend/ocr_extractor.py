@@ -152,6 +152,7 @@ SAMPLE_PRESCRIPTIONS = [
         "patient": "Ayush Shukla (Age 21)",
         "clinic": "Star Health DOC Kendra / Arogya Seva Kendra",
         "date": "2026-09-12",
+        "image_url": "/samples/ayush-prescription.jpg",
         "notes": "Fever, body pain, loose motion & weakness (2 OP slips combined)",
         "items": [
             {

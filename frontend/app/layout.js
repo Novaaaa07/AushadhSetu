@@ -1,16 +1,16 @@
-import { DM_Sans, Fraunces, JetBrains_Mono, Caveat } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono, Caveat, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 
-const dmSans = DM_Sans({
+const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-sans",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const fraunces = Fraunces({
-  variable: "--font-serif",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+const notoDevanagari = Noto_Sans_Devanagari({
+  variable: "--font-devanagari",
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -26,9 +26,9 @@ const caveat = Caveat({
 });
 
 export const metadata = {
-  title: "AushadhiScan — Clinical Prescription Audit & Pill Folio",
+  title: "AushadhiScan — Smart Medicine & Prescription App",
   description:
-    "Offline-first Indian prescription safety auditor with duplicate active-salt detection, handwriting verification, and bilingual voice pill schedule.",
+    "Mobile-first prescription scanner, active-salt overlap detector, 176+ Indian medicine encyclopedia, and trilingual pill planner.",
   manifest: "/manifest.json",
   icons: {
     icon: "/icon.svg",
@@ -37,16 +37,16 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: "#161615",
+  themeColor: "#246BFD",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${dmSans.variable} ${fraunces.variable} ${jetbrainsMono.variable} ${caveat.variable} h-full antialiased`}
+      className={`${plusJakartaSans.variable} ${notoDevanagari.variable} ${jetbrainsMono.variable} ${caveat.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#F4F1EA] text-[#161615] selection:bg-[#E13B22] selection:text-white">
+      <body className="min-h-full flex flex-col bg-[#F7F9FC] text-[#0F172A] selection:bg-[#246BFD] selection:text-white">
         {children}
       </body>
     </html>
