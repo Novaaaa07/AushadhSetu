@@ -15,7 +15,7 @@ import {
   User,
 } from "lucide-react";
 
-import AuthGate from "../components/AuthGate";
+import AuthGate, { saveUserLangPref } from "../components/AuthGate";
 import BentoKpiStrip from "../components/BentoKpiStrip";
 import PillTimeline from "../components/PillTimeline";
 import PrescriptionViewer from "../components/PrescriptionViewer";
@@ -28,6 +28,7 @@ import {
   listOfflinePrescriptions,
   savePrescriptionOffline,
 } from "../lib/offlineDb";
+import { signOutFirebase, subscribeFirebaseAuth } from "../lib/firebaseClient";
 import { getAlertCopy, getSpeechLangCode, pickLang } from "../lib/i18n";
 import {
   FALLBACK_CATALOG,
@@ -172,8 +173,30 @@ export default function HomePage() {
 
     bootstrap();
 
+    const unsubFirebase = subscribeFirebaseAuth((fbUser) => {
+      if (cancelled || !fbUser) return;
+      const prefKey = fbUser.uid || fbUser.email || fbUser.phoneNumber;
+      let storedLang = "";
+      try {
+        storedLang = window.localStorage.getItem(`aushadhiscan_lang_${prefKey}`) || "";
+      } catch {
+        storedLang = "";
+      }
+      setUser({
+        uid: fbUser.uid,
+        name: fbUser.displayName || fbUser.email?.split("@")[0] || "Patient User",
+        email: fbUser.email || "",
+        phone: fbUser.phoneNumber || "",
+        photoURL: fbUser.photoURL || "",
+        provider: fbUser.providerData?.[0]?.providerId || "firebase",
+        language: storedLang,
+      });
+      setAuthReady(true);
+    });
+
     return () => {
       cancelled = true;
+      unsubFirebase();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -201,7 +224,12 @@ export default function HomePage() {
     setActiveTab("home");
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await signOutFirebase();
+    } catch {
+      // Ignore signout cleanup errors
+    }
     persistUser(null);
     setGuestDismissedAuth(false);
     setShowAuthScreen(true);
@@ -210,6 +238,7 @@ export default function HomePage() {
   const handleSettingsLanguageChange = async (newLang) => {
     const nextUser = { ...(user || { name: "Guest User", provider: "guest" }), language: newLang };
     persistUser(nextUser);
+    saveUserLangPref(nextUser.uid || nextUser.email || nextUser.phone, newLang);
     try {
       if (nextUser?.id && typeof nextUser.id === "number" && nextUser.id < 1000000) {
         await fetch(`${API_BASE}/api/auth/language`, {
