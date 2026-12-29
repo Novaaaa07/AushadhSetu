@@ -133,6 +133,16 @@ def _query_openfda_fallback(query: str):
         return []
 
 
+@app.get("/")
+def root_info():
+    return {
+        "app": "AushadhSetu Clinical Safety & Drug Info API",
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/api/health",
+    }
+
+
 @app.get("/api/health")
 def health():
     meds = fetch_all_medicines()

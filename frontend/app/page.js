@@ -613,7 +613,7 @@ export default function HomePage() {
                   : `${medicinesIndexed} Salts Indexed`}{" "}
                 ·{" "}
                 <span className={backendOnline ? "text-emerald-600" : "text-slate-400"}>
-                  {backendOnline ? "Live" : "Offline"}
+                  {backendOnline ? "Live" : "Local Mode"}
                 </span>
               </span>
             </div>

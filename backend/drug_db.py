@@ -1,10 +1,12 @@
 import json
+import os
 import random
 import sqlite3
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "aushadhsetu.db"
+DB_DIR = BASE_DIR if os.access(BASE_DIR, os.W_OK) else Path("/tmp")
+DB_PATH = DB_DIR / "aushadhsetu.db"
 CATALOG_JSON_PATH = BASE_DIR / "med_catalog.json"
 
 SALT_MAX_DAILY_MG = {
