@@ -1,16 +1,19 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  FlaskConical,
   Pill,
   Plus,
   RefreshCw,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
+
+import { computeSaltHighlights } from "../lib/saltHighlights";
 
 const FREQ_OPTIONS = [
   { value: "1-0-1", label: "1-0-1" },
@@ -40,6 +43,16 @@ export default function SafetyReviewPanel({
   onRecheck,
   rechecking,
 }) {
+  const { repeatedList, repeatedSaltNames } = useMemo(
+    () => computeSaltHighlights(items),
+    [items]
+  );
+
+  // Separate non-duplicate alerts cleanly when the dedicated top Repeat-Salt Warning Card renders
+  const remainingAlerts = repeatedList.length > 0
+    ? alerts.filter((a) => a.code !== "DUPLICATE_SALT")
+    : alerts;
+
   return (
     <div className="flex flex-col gap-4">
       {/* Deterministic Safety Alerts Bento Card */}
@@ -48,12 +61,12 @@ export default function SafetyReviewPanel({
           <div className="flex items-center gap-2.5">
             <div
               className={`flex h-10 w-10 items-center justify-center rounded-2xl ${
-                summary?.high_risk_alerts > 0
+                summary?.high_risk_alerts > 0 || repeatedList.length > 0
                   ? "bg-rose-50 text-rose-600"
-                  : "bg-emerald-50 text-emerald-700"
+                  : "bg-emerald-50 text-[#08B25A]"
               }`}
             >
-              {summary?.high_risk_alerts > 0 ? (
+              {summary?.high_risk_alerts > 0 || repeatedList.length > 0 ? (
                 <ShieldAlert className="h-5 w-5" />
               ) : (
                 <CheckCircle2 className="h-5 w-5" />
@@ -61,12 +74,14 @@ export default function SafetyReviewPanel({
             </div>
             <div>
               <h2 className="text-sm font-extrabold text-slate-900">
-                {lang === "hi" ? "Suraksha Jaanch (Active-Salt Check)" : "Deterministic Salt & Safety Audit"}
+                {lang === "hi"
+                  ? "Suraksha Jaanch (Active-Salt Check)"
+                  : "Deterministic Salt & Safety Audit"}
               </h2>
               <p className="text-xs text-slate-500">
                 {summary?.total_medicines || 0}{" "}
                 {lang === "hi" ? "dawaiyan · High Risk:" : "medicines · High Risk:"}{" "}
-                <strong className={summary?.high_risk_alerts > 0 ? "text-rose-600" : "text-teal-700"}>
+                <strong className={summary?.high_risk_alerts > 0 ? "text-rose-600" : "text-[#08B25A]"}>
                   {summary?.high_risk_alerts || 0}
                 </strong>
               </p>
@@ -84,16 +99,60 @@ export default function SafetyReviewPanel({
           </button>
         </div>
 
-        {/* Alerts List */}
-        {alerts.length === 0 ? (
-          <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-3.5 text-xs font-semibold text-emerald-900">
+        {/* Dedicated Red/Amber Repeated Salt Warning Card at Top */}
+        {repeatedList.length > 0 ? (
+          <div className="rounded-2xl border-2 border-rose-400 bg-gradient-to-r from-rose-50 via-red-50 to-amber-50 p-3.5 shadow-2xs space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <AlertOctagon className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    {lang === "hi" ? "REPEAT SALT WARNING" : "REPEAT SALT OVERLAP"}
+                  </span>
+                  <span className="text-xs font-extrabold text-rose-950">
+                    {repeatedList
+                      .map((r) => `${r.salt} (${r.occurrences.length} meds · ${r.totalMg} mg/day)`)
+                      .join(", ")}
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-rose-900 leading-relaxed">
+                  {lang === "hi"
+                    ? `${repeatedList.map((r) => r.salt).join(" & ")} ek se zyada dawaiyon me repeat ho raha hai — accidental double dose se bachein!`
+                    : `Duplicate Active Salt Alert: ${repeatedList.map((r) => r.salt).join(", ")} appears in multiple scanned medicines below.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 pl-0 sm:pl-7">
+              {repeatedList.map((rep) =>
+                rep.occurrences.map((occ) => (
+                  <button
+                    key={`${rep.salt}-${occ.itemId}`}
+                    type="button"
+                    onClick={() => onFocusItem(occ.itemId)}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-950 hover:bg-rose-50 transition cursor-pointer"
+                  >
+                    <span>{occ.brand}:</span>
+                    <strong className="text-rose-700">
+                      {rep.salt} {occ.mgPerDose}mg
+                    </strong>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Remaining Clinical Alerts List */}
+        {alerts.length === 0 && repeatedList.length === 0 ? (
+          <div className="rounded-2xl border border-[#08B25A]/25 bg-[#EAF9F0] p-3.5 text-xs font-semibold text-emerald-950">
             {lang === "hi"
               ? "Koi duplicate salt ya khatarnak interaction nahi mila. (Doctor/Pharmacist se final confirm karein.)"
               : "No duplicate salts or major known interactions flagged in this schedule."}
           </div>
-        ) : (
+        ) : remainingAlerts.length > 0 ? (
           <div className="space-y-2.5">
-            {alerts.map((alert, i) => {
+            {remainingAlerts.map((alert, i) => {
               const isHigh = alert.severity === "HIGH";
               const isMod = alert.severity === "MODERATE";
               return (
@@ -103,7 +162,7 @@ export default function SafetyReviewPanel({
                     isHigh
                       ? "border-rose-200 bg-gradient-to-r from-rose-50 to-red-50/60 text-rose-950"
                       : isMod
-                      ? "border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/50 text-amber-950"
+                      ? "border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50/60 text-amber-950"
                       : "border-amber-200/80 bg-amber-50/50 text-slate-900"
                   }`}
                 >
@@ -126,7 +185,7 @@ export default function SafetyReviewPanel({
               );
             })}
           </div>
-        )}
+        ) : null}
 
         {/* Active Salt Cumulative Pill Chips */}
         {summary?.salt_daily_totals?.length > 0 ? (
@@ -136,7 +195,7 @@ export default function SafetyReviewPanel({
             </p>
             <div className="flex flex-wrap gap-1.5">
               {summary.salt_daily_totals.map((s) => {
-                const isHeavy = s.salt === "Paracetamol" && s.total_mg > 2000;
+                const isHeavy = (s.salt === "Paracetamol" && s.total_mg > 2000) || repeatedSaltNames.has(s.salt);
                 return (
                   <span
                     key={s.salt}
@@ -155,19 +214,19 @@ export default function SafetyReviewPanel({
         ) : null}
       </div>
 
-      {/* Dribbble Card-Based Extracted Medicines List */}
+      {/* Dribbble Card-Based Extracted Medicines List with Dedicated Salt Composition Highlights */}
       <div className="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
               {lang === "hi"
-                ? "Extracted Dawaiyan (Edit & Verify)"
-                : "Extracted Medicines (Human-in-the-Loop Verify)"}
+                ? "Extracted Dawaiyan & Salt Composition"
+                : "Extracted Medicines & Salt Composition"}
             </h3>
             <p className="text-[11px] text-slate-500">
               {lang === "hi"
-                ? "Kisi bhi pill card par click karein aur timing chips se turant update karein."
-                : "Tap any medicine card or pill chip below, then click Recheck Safety."}
+                ? "Har dawai ka Salt alag highlight hai — edit karke Safety Re-Check karein."
+                : "Each active Salt Composition is highlighted below; edit any timing chip and Recheck."}
             </p>
           </div>
           <button
@@ -183,6 +242,8 @@ export default function SafetyReviewPanel({
         <div className="space-y-3">
           {items.map((item) => {
             const focused = activeItemId === item.id;
+            const hasRepeatSalt = (item.salts || []).some((s) => repeatedSaltNames.has(s.salt));
+
             return (
               <div
                 key={item.id}
@@ -190,6 +251,8 @@ export default function SafetyReviewPanel({
                 className={`rounded-2xl border p-3.5 transition-all cursor-pointer ${
                   focused
                     ? "border-teal-600 ring-2 ring-teal-500/15 bg-teal-50/20"
+                    : hasRepeatSalt
+                    ? "border-rose-300 bg-rose-50/20 hover:border-rose-400"
                     : item.needs_review
                     ? "border-amber-300 bg-amber-50/35 hover:border-amber-400"
                     : "border-slate-200/90 bg-[#FBFDFC] hover:border-slate-300"
@@ -200,9 +263,11 @@ export default function SafetyReviewPanel({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                        item.needs_review
+                        hasRepeatSalt
+                          ? "bg-rose-100 text-rose-700"
+                          : item.needs_review
                           ? "bg-amber-100 text-amber-800"
-                          : "bg-teal-50 text-teal-700"
+                          : "bg-[#EAF9F0] text-[#08B25A]"
                       }`}
                     >
                       <Pill className="h-4 w-4" />
@@ -214,11 +279,6 @@ export default function SafetyReviewPanel({
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
                         {item.drug_class}
                       </span>
-                      {item.strength ? (
-                        <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
-                          {item.strength}
-                        </span>
-                      ) : null}
                     </div>
                   </div>
 
@@ -227,7 +287,7 @@ export default function SafetyReviewPanel({
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums ${
                         item.needs_review
                           ? "bg-amber-100 text-amber-900"
-                          : "bg-emerald-100 text-emerald-800"
+                          : "bg-[#EAF9F0] text-[#08B25A]"
                       }`}
                     >
                       {item.needs_review
@@ -245,6 +305,57 @@ export default function SafetyReviewPanel({
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
+                  </div>
+                </div>
+
+                {/* DEDICATED HIGHLIGHTED SALT COMPOSITION STRIP */}
+                <div
+                  className={`mb-2.5 rounded-xl border px-3 py-2 ${
+                    hasRepeatSalt
+                      ? "border-rose-300 bg-rose-50/80"
+                      : "border-[#08B25A]/25 bg-[#F4FBF7]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mr-1">
+                      <FlaskConical
+                        className={`h-3 w-3 ${
+                          hasRepeatSalt ? "text-rose-600" : "text-[#08B25A]"
+                        }`}
+                      />
+                      {lang === "hi" ? "Salt Composition:" : "Salt Composition:"}
+                    </span>
+
+                    {(item.salts || []).length > 0 ? (
+                      item.salts.map((s) => {
+                        const isDup = repeatedSaltNames.has(s.salt);
+                        return (
+                          <span
+                            key={`${item.id}-${s.salt}`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${
+                              isDup
+                                ? "border-rose-500 bg-rose-600 text-white"
+                                : "border-[#08B25A]/30 bg-white text-emerald-950"
+                            }`}
+                          >
+                            <span>
+                              {s.salt} {s.mg > 0 ? `${s.mg}mg` : ""}
+                            </span>
+                            {isDup ? (
+                              <span className="rounded-full bg-amber-300 px-1.5 py-0.2 text-[9px] font-extrabold text-rose-950">
+                                REPEAT
+                              </span>
+                            ) : null}
+                          </span>
+                        );
+                      })
+                    ) : (
+                      <span className="text-[11px] font-semibold text-amber-800">
+                        {lang === "hi"
+                          ? "Salt verify karein (unknown brand)"
+                          : "Unmatched salt — check spelling"}
+                      </span>
+                    )}
                   </div>
                 </div>
 

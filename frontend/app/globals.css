@@ -6,6 +6,7 @@
   --surface: #FFFFFF;
   --surface-subtle: #F6F9F8;
   --clinical-teal: #0F766E;
+  --scanner-emerald: #08B25A;
 }
 
 @theme inline {
@@ -20,7 +21,7 @@ body {
   background-image:
     radial-gradient(circle at 12% 10%, rgba(15, 118, 110, 0.11), transparent 38%),
     radial-gradient(circle at 88% 14%, rgba(56, 189, 248, 0.11), transparent 40%),
-    radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.08), transparent 45%);
+    radial-gradient(circle at 50% 95%, rgba(8, 178, 90, 0.08), transparent 45%);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -30,10 +31,33 @@ body {
   font-family: var(--font-caveat), cursive;
 }
 
+.font-scanner {
+  font-family: var(--font-nunito), var(--font-sans);
+}
+
 .bg-dot-clinical {
   background-color: #F2F6F5;
   background-image: radial-gradient(rgba(15, 118, 110, 0.14) 1px, transparent 1px);
   background-size: 16px 16px;
+}
+
+@keyframes scanLaser {
+  0% {
+    top: 10%;
+    opacity: 0.45;
+  }
+  50% {
+    top: 86%;
+    opacity: 1;
+  }
+  100% {
+    top: 10%;
+    opacity: 0.45;
+  }
+}
+
+.animate-scan-laser {
+  animation: scanLaser 2.2s ease-in-out infinite;
 }
 
 @media print {

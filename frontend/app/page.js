@@ -10,6 +10,7 @@ import {
   HeartPulse,
   Languages,
   LayoutDashboard,
+  ScanLine,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -23,6 +24,7 @@ import PillTimeline from "../components/PillTimeline";
 import PrescriptionViewer from "../components/PrescriptionViewer";
 import SafetyReviewPanel from "../components/SafetyReviewPanel";
 import SaltCatalogView from "../components/SaltCatalogView";
+import SmartScanStudio from "../components/SmartScanStudio";
 import {
   deleteOfflinePrescription,
   listOfflinePrescriptions,
@@ -189,10 +191,10 @@ export default function HomePage() {
     stopAudio();
   };
 
-  const handleSelectSample = async (sampleId) => {
+  const handleSelectSample = async (sampleId, nextTab = "audit") => {
     clearPreviewUrl();
     setActiveSampleId(sampleId);
-    setActiveTab("audit");
+    setActiveTab(nextTab);
 
     try {
       const res = await fetch(`${API_BASE}/api/samples/${sampleId}`);
@@ -221,7 +223,7 @@ export default function HomePage() {
     }
   };
 
-  const handleUploadFile = async (file) => {
+  const handleUploadFile = async (file, nextTab = "audit") => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       showToast(
@@ -241,7 +243,7 @@ export default function HomePage() {
     previewUrlRef.current = objUrl;
     setUploadedPreviewUrl(objUrl);
     setActiveSampleId("uploaded");
-    setActiveTab("audit");
+    setActiveTab(nextTab);
     setUploading(true);
 
     try {
@@ -518,6 +520,12 @@ export default function HomePage() {
       icon: LayoutDashboard,
     },
     {
+      id: "scan",
+      labelEn: "Smart Scan Rx",
+      labelHi: "Smart Scan Parcha",
+      icon: ScanLine,
+    },
+    {
       id: "schedule",
       labelEn: "Daily Pill Flow",
       labelHi: "Dawai Schedule",
@@ -645,7 +653,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Bottom Sidebar Dropzone CTA Card */}
+          {/* Bottom Sidebar Dropzone CTA Card -> Opens Guided Dribbble 27883058 Smart Scanner */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -656,17 +664,17 @@ export default function HomePage() {
               e.preventDefault();
               setDragActive(false);
               const f = e.dataTransfer.files?.[0];
-              if (f) handleUploadFile(f);
+              if (f) handleUploadFile(f, "audit");
             }}
-            onClick={() => fileInputRef.current?.click()}
-            className={`mt-4 rounded-3xl border-2 border-dashed p-3.5 text-center transition cursor-pointer ${
+            onClick={() => setActiveTab("scan")}
+            className={`mt-4 rounded-3xl border-2 border-dashed p-3 text-center transition cursor-pointer ${
               dragActive
-                ? "border-teal-600 bg-teal-50"
-                : "border-teal-200 bg-gradient-to-b from-teal-50/70 to-white hover:border-teal-400"
+                ? "border-[#08B25A] bg-[#EAF9F0]"
+                : "border-[#08B25A]/35 bg-gradient-to-b from-[#EAF9F0]/80 to-white hover:border-[#08B25A]"
             }`}
           >
-            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0F766E] text-white shadow-xs">
-              <Upload className={`h-4 w-4 ${uploading ? "animate-bounce" : ""}`} />
+            <div className="mx-auto mb-1.5 flex h-9 w-9 items-center justify-center rounded-2xl bg-[#08B25A] text-white shadow-xs">
+              <ScanLine className={`h-4 w-4 ${uploading ? "animate-bounce" : ""}`} />
             </div>
             <p className="text-xs font-extrabold text-slate-900">
               {uploading
@@ -674,11 +682,11 @@ export default function HomePage() {
                   ? "Scanning..."
                   : "Scanning Rx..."
                 : lang === "hi"
-                ? "Naya Parcha Scan Karein"
-                : "Scan / Upload Parcha"}
+                ? "Smart Scan Parcha"
+                : "Smart Scan / Upload Rx"}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              {lang === "hi" ? "JPG / PNG drop karein" : "Drop JPG/PNG phone photo"}
+              {lang === "hi" ? "Camera frame ya photo upload" : "Camera reticle or gallery"}
             </p>
           </div>
         </aside>
@@ -760,6 +768,15 @@ export default function HomePage() {
                     हिंदी / Hinglish
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("scan")}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#08B25A] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm shadow-emerald-900/15 hover:bg-[#07994D] transition cursor-pointer"
+                >
+                  <ScanLine className="h-3.5 w-3.5" />
+                  <span>{lang === "hi" ? "Scan Parcha" : "Smart Scan"}</span>
+                </button>
 
                 <button
                   type="button"
@@ -871,6 +888,19 @@ export default function HomePage() {
                   );
                 })}
               </div>
+            ) : null}
+
+            {/* VIEW 0: Dribbble Shot 27883058 Smart Prescription Scanner Studio */}
+            {activeTab === "scan" ? (
+              <SmartScanStudio
+                lang={lang}
+                samples={samples}
+                activeBundle={{ prescription, items, alerts, timeline, summary }}
+                onSelectSampleScan={(sampleId) => handleSelectSample(sampleId, "scan")}
+                onUploadFileScan={(file) => handleUploadFile(file, "scan")}
+                onGoToAuditWorkspace={() => setActiveTab("audit")}
+                onGoToManualEdit={() => setActiveTab("audit")}
+              />
             ) : null}
 
             {/* VIEW 1: Main Audit Bento Workspace */}
