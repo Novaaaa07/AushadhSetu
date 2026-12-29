@@ -284,18 +284,57 @@ def analyze_prescription(items: list):
                 }
             )
 
+    devanagari_interactions = {
+        ("Ibuprofen", "Aspirin"): (
+            "दर्द की दवा (Ibuprofen) और खून पतला करने की दवा (Aspirin) साथ लेने का खतरा",
+            "साथ लेने से पेट में ब्लीडिंग का खतरा बढ़ता है और एस्पिरिन का हृदय सुरक्षा असर कम हो सकता है।",
+        ),
+        ("Diclofenac", "Aspirin"): (
+            "डिक्लोफेनाक और एस्पिरिन साथ लेने का खतरा",
+            "डिक्लोफेनाक और एस्पिरिन साथ लेने से पेट में अल्सर व किडनी पर दबाव बढ़ सकता है।",
+        ),
+        ("Aceclofenac", "Aspirin"): (
+            "एसेक्लोफेनाक और एस्पिरिन इंटरैक्शन चेतावनी",
+            "दोनों को साथ लेने से पेट में जलन और ब्लीडिंग का खतरा बढ़ता है।",
+        ),
+        ("Ibuprofen", "Diclofenac"): (
+            "दो अलग दर्द निवारक (NSAID) एक साथ हैं",
+            "दो NSAID पेनकिलर साथ लेने से अतिरिक्त आराम नहीं मिलता बल्कि पेट व किडनी को नुकसान हो सकता है।",
+        ),
+        ("Ibuprofen", "Aceclofenac"): (
+            "दो अलग दर्द निवारक (NSAID) एक साथ हैं",
+            "इबुप्रोफेन और एसेक्लोफेनाक साथ लेने से पेट और किडनी पर बुरा असर पड़ सकता है।",
+        ),
+        ("Ciprofloxacin", "Calcium"): (
+            "कैल्शियम एंटीबायोटिक का असर कम कर सकता है",
+            "कैल्शियम गोली सिप्रोफ्लॉक्सासिन को शरीर में सोखने से रोकती है — कम से कम 2 घंटे का अंतर रखें।",
+        ),
+        ("Iron", "Calcium"): (
+            "कैल्शियम और आयरन (IFA) साथ न लें",
+            "कैल्शियम गोली आयरन (IFA) को शरीर में सोखने से रोकती है — दोनों गोलियों में कम से कम 2 घंटे का अंतर रखें।",
+        ),
+        ("Sildenafil", "Isosorbide Dinitrate"): (
+            "अति गंभीर चेतावनी: सॉर्बिट्रेट (Nitrate) और सिल्डेनाफिल साथ कभी न लें!",
+            "इन दोनों दवाइयों को साथ लेने से ब्लड प्रेशर खतरनाक स्तर तक गिर सकता है।",
+        ),
+    }
+
     for rule in interaction_rules:
         if rule["salt_a"] in present_salts and rule["salt_b"] in present_salts:
+            t_dev, d_dev = devanagari_interactions.get(
+                (rule["salt_a"], rule["salt_b"]),
+                (rule["title_hi"], rule["detail_hi"]),
+            )
             alerts.append(
                 {
                     "severity": rule["severity"],
                     "code": "DRUG_INTERACTION",
                     "title_en": rule["title_en"],
                     "title_hi": rule["title_hi"],
-                    "title_dev": rule["title_hi"],
+                    "title_dev": t_dev,
                     "detail_en": rule["detail_en"],
                     "detail_hi": rule["detail_hi"],
-                    "detail_dev": rule["detail_hi"],
+                    "detail_dev": d_dev,
                 }
             )
 

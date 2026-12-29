@@ -555,7 +555,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC] text-slate-900 pb-24">
+    <div className="min-h-screen bg-[#F7F9FC] text-slate-900 pb-32">
       {/* STICKY FLOATING TOP APP BAR (Always keeps Scan, Login & Profile Settings pinned on scroll!) */}
       <header className="sticky top-0 z-40 border-b border-[#E6ECF5] bg-white/95 backdrop-blur-md print:hidden">
         <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between gap-3">
