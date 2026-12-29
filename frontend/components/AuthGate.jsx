@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,9 +14,11 @@ import {
 } from "lucide-react";
 
 import {
+  checkFirebaseRedirectResult,
   isFirebaseConfigured,
   sendFirebasePhoneOtp,
   signInWithFirebaseGoogle,
+  signInWithFirebaseGoogleRedirect,
 } from "../lib/firebaseClient";
 
 const LANGUAGE_CHOICES = [
@@ -37,6 +39,14 @@ const LANGUAGE_CHOICES = [
   },
 ];
 
+const noopSubscribe = () => () => {};
+
+function getLoopbackUrl() {
+  if (typeof window === "undefined" || !isFirebaseConfigured) return "";
+  return window.location.hostname === "127.0.0.1"
+    ? window.location.href.replace("127.0.0.1", "localhost")
+    : "";
+}
 function loadSavedLang(userKey) {
   if (typeof window === "undefined" || !userKey) return "";
   try {
@@ -75,6 +85,46 @@ export default function AuthGate({
   const [errorMsg, setErrorMsg] = useState("");
   const [signedUser, setSignedUser] = useState(pendingUser);
   const [chosenLang, setChosenLang] = useState(pendingUser?.language || "en");
+  const [redirectInfo, setRedirectInfo] = useState("");
+  const loopbackUrl = useSyncExternalStore(noopSubscribe, getLoopbackUrl, () => "");
+  const onAuthCompleteRef = useRef(onAuthComplete);
+  onAuthCompleteRef.current = onAuthComplete;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !isFirebaseConfigured) return;
+
+    let active = true;
+    checkFirebaseRedirectResult()
+      .then((fbUser) => {
+        if (!active || !fbUser) return;
+        const prefKey = fbUser.uid || fbUser.email || fbUser.phoneNumber;
+        const savedLang = loadSavedLang(prefKey);
+        const enriched = {
+          uid: fbUser.uid,
+          name: fbUser.displayName || fbUser.email?.split("@")[0] || "Google User",
+          email: fbUser.email || "",
+          phone: fbUser.phoneNumber || "",
+          photoURL: fbUser.photoURL || "",
+          provider: "firebase_google",
+          language: savedLang,
+        };
+        setSignedUser(enriched);
+        if (savedLang) {
+          onAuthCompleteRef.current(enriched);
+        } else {
+          setStep("language");
+        }
+      })
+      .catch((err) => {
+        if (active && err?.message) {
+          setErrorMsg(err.message);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const finalizeSignedInUser = (u) => {
     const prefKey = u.uid || u.email || u.phone;
@@ -88,9 +138,27 @@ export default function AuthGate({
     }
   };
 
-  // Real Google OAuth Popup when Firebase configured, else clean local demo login
+  const handleFirebaseGoogleRedirect = async () => {
+    setErrorMsg("");
+    setRedirectInfo("Redirecting to Google Sign-In...");
+    setLoading(true);
+    try {
+      await signInWithFirebaseGoogleRedirect();
+    } catch (err) {
+      setRedirectInfo("");
+      setErrorMsg(
+        err?.code === "auth/unauthorized-domain"
+          ? "This URL is not in Firebase Authorised Domains. Open http://localhost:3000 instead."
+          : err?.message || "Google redirect sign-in failed."
+      );
+      setLoading(false);
+    }
+  };
+
+  // Real Google OAuth Popup when Firebase configured (with Redirect fallback when popups are blocked)
   const handleFirebaseGooglePopup = async () => {
     setErrorMsg("");
+    setRedirectInfo("");
     setLoading(true);
     try {
       const fbUser = await signInWithFirebaseGoogle();
@@ -104,11 +172,27 @@ export default function AuthGate({
         language: "",
       });
     } catch (err) {
-      setErrorMsg(
-        err?.code === "auth/popup-closed-by-user"
-          ? "Google sign-in popup closed. Please try again."
-          : err?.message || "Google sign-in failed. Check Firebase Authorized Domains."
-      );
+      if (
+        err?.code === "auth/popup-blocked" ||
+        err?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        setRedirectInfo("Popup was blocked in this browser — switching to full-page Google Sign-In...");
+        try {
+          await signInWithFirebaseGoogleRedirect();
+          return;
+        } catch (redirErr) {
+          setRedirectInfo("");
+          setErrorMsg(redirErr?.message || "Google sign-in redirect failed.");
+        }
+      } else if (err?.code === "auth/unauthorized-domain") {
+        setErrorMsg(
+          "Firebase blocks 127.0.0.1 by default. Please open http://localhost:3000 or add this domain in Firebase Authorised Domains."
+        );
+      } else if (err?.code === "auth/popup-closed-by-user") {
+        setErrorMsg("Google sign-in popup was closed. Try again or use full-page redirect below.");
+      } else {
+        setErrorMsg(err?.message || "Google sign-in failed. Check Firebase Authorised Domains.");
+      }
     } finally {
       setLoading(false);
     }
@@ -166,11 +250,17 @@ export default function AuthGate({
         setOtpSent(true);
         setDemoOtpBanner("");
       } catch (err) {
-        setErrorMsg(
-          err?.code === "auth/billing-not-enabled"
-            ? "Firebase Phone SMS needs Blaze plan or a configured Test Phone Number in Firebase Console."
-            : err?.message || "Could not send Firebase OTP."
-        );
+        const msgByCode = {
+          "auth/billing-not-enabled":
+            "Firebase Phone SMS needs a Blaze plan or a configured Test Phone Number in Firebase Console.",
+          "auth/unauthorized-domain":
+            "Open http://localhost:3000 so Firebase Authorised Domains allows reCAPTCHA.",
+          "auth/too-many-requests":
+            "Too many OTP attempts from this device/number. Wait a little while or use Google Sign-In.",
+          "auth/quota-exceeded":
+            "Daily free Firebase SMS quota (10/day) reached. Use Google Sign-In or add a Test Phone Number.",
+        };
+        setErrorMsg(msgByCode[err?.code] || err?.message || "Could not send Firebase OTP.");
       } finally {
         setLoading(false);
       }
@@ -369,6 +459,21 @@ export default function AuthGate({
                 </button>
               </div>
 
+              {loopbackUrl ? (
+                <a
+                  href={loopbackUrl}
+                  className="block rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-950 hover:bg-amber-100 transition"
+                >
+                  Open on localhost:3000 for Firebase Auth →
+                </a>
+              ) : null}
+
+              {redirectInfo ? (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-semibold text-blue-800">
+                  {redirectInfo}
+                </div>
+              ) : null}
+
               {errorMsg ? (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
                   {errorMsg}
@@ -387,11 +492,16 @@ export default function AuthGate({
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-extrabold text-[#246BFD]">
                         G
                       </span>
-                      <span>{loading ? "Opening Google..." : "Continue with Google"}</span>
+                      <span>{loading ? "Signing in..." : "Continue with Google"}</span>
                     </button>
-                    <p className="text-[11px] text-center text-slate-500">
-                      Opens official Google Account verification popup cleanly.
-                    </p>
+                    <button
+                      type="button"
+                      onClick={handleFirebaseGoogleRedirect}
+                      disabled={loading}
+                      className="w-full text-[11px] font-bold text-[#246BFD] hover:underline disabled:opacity-50 cursor-pointer"
+                    >
+                      Popup blocked? Use full-page Google Sign-In →
+                    </button>
                   </div>
                 ) : (
                   <form onSubmit={handleDemoGoogleSignIn} className="space-y-3.5">

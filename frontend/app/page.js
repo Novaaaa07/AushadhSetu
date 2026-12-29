@@ -569,10 +569,12 @@ export default function HomePage() {
 
   // Show Auth / Language Onboarding screen before entering app when not yet signed in or language unset
   if (authReady && (showAuthScreen || (!user && !guestDismissedAuth) || (user && !user.language))) {
+    const authStep = user && !user.language ? "language" : "login";
     return (
       <AuthGate
+        key={`${user?.uid || "guest"}-${authStep}`}
         apiBase={API_BASE}
-        initialStep={user && !user.language ? "language" : "login"}
+        initialStep={authStep}
         pendingUser={user}
         onAuthComplete={handleAuthComplete}
         onCancelToGuest={() => {

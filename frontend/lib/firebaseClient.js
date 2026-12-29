@@ -5,9 +5,11 @@ import {
   GoogleAuthProvider,
   RecaptchaVerifier,
   getAuth,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPhoneNumber,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from "firebase/auth";
 
@@ -32,15 +34,34 @@ export function getFirebaseAuth() {
   return getAuth(app);
 }
 
+function createGoogleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
+
 export async function signInWithFirebaseGoogle() {
   const auth = getFirebaseAuth();
   if (!auth) {
     throw new Error("Firebase is not configured yet.");
   }
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  const result = await signInWithPopup(auth, provider);
+  const result = await signInWithPopup(auth, createGoogleProvider());
   return result.user;
+}
+
+export async function signInWithFirebaseGoogleRedirect() {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase is not configured yet.");
+  }
+  await signInWithRedirect(auth, createGoogleProvider());
+}
+
+export async function checkFirebaseRedirectResult() {
+  const auth = getFirebaseAuth();
+  if (!auth) return null;
+  const result = await getRedirectResult(auth);
+  return result?.user || null;
 }
 
 export function createPhoneRecaptcha(containerId = "firebase-recaptcha-container") {
