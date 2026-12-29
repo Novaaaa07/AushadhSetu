@@ -1,0 +1,17 @@
+{
+  "name": "AushadhiScan — Prescription Safety & Pill Planner",
+  "short_name": "AushadhiScan",
+  "description": "Offline-first AI prescription safety checker, duplicate salt alert engine, and bilingual Hindi/English pill timeline.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FBFBF8",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
