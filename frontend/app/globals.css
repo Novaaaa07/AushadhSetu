@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --background: #FBFBF8;
+  --background: #EAF2F0;
   --foreground: #0F172A;
   --surface: #FFFFFF;
-  --surface-subtle: #F4F5F0;
+  --surface-subtle: #F6F9F8;
   --clinical-teal: #0F766E;
 }
 
@@ -17,12 +17,23 @@
 
 body {
   background-color: var(--background);
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(15, 118, 110, 0.11), transparent 38%),
+    radial-gradient(circle at 88% 14%, rgba(56, 189, 248, 0.11), transparent 40%),
+    radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.08), transparent 45%);
   color: var(--foreground);
   font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .font-hand {
   font-family: var(--font-caveat), cursive;
+}
+
+.bg-dot-clinical {
+  background-color: #F2F6F5;
+  background-image: radial-gradient(rgba(15, 118, 110, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 @media print {
@@ -33,6 +44,7 @@ body {
 
   body {
     background: #ffffff !important;
+    background-image: none !important;
     color: #0f172a !important;
   }
 
@@ -40,9 +52,11 @@ body {
     display: none !important;
   }
 
-  .print-clean-card {
+  .print-clean-shell {
+    border: none !important;
     box-shadow: none !important;
-    border-color: #cbd5e1 !important;
-    break-inside: avoid;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 }
