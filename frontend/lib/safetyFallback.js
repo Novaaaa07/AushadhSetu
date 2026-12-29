@@ -18,6 +18,14 @@ export const FALLBACK_CATALOG = [
   { brand_name: "Glycomet 500", aliases: ["glycomet", "glycomet 500", "metformin 500"], salts: [{ salt: "Metformin", mg: 500 }], drug_class: "Antidiabetic", default_meal: "PC", info_en: "Take with or right after meals for blood sugar.", info_hi: "Sugar control ke liye; khane ke turant baad lein." },
   { brand_name: "Telma 40", aliases: ["telma", "telma 40", "telmisartan 40"], salts: [{ salt: "Telmisartan", mg: 40 }], drug_class: "Antihypertensive", default_meal: "OD", info_en: "Blood pressure tablet; take at fixed time daily.", info_hi: "BP control karne ki dawai; roz ek hi samay par lein." },
   { brand_name: "Shelcal 500", aliases: ["shelcal", "shelcal 500"], salts: [{ salt: "Calcium", mg: 500 }, { salt: "Vitamin D3", mg: 0 }], drug_class: "Supplement", default_meal: "PC", info_en: "Keep 2-hour gap from Ciprofloxacin antibiotic.", info_hi: "Haddiyon ke liye; kuch antibiotics se 2 ghante alag rakhein." },
+  { brand_name: "PCM 500", aliases: ["pcm 500", "pcm", "p 500", "paracetamol 500mg"], salts: [{ salt: "Paracetamol", mg: 500 }], drug_class: "Analgesic / Antipyretic", default_meal: "PC", info_en: "Generic Paracetamol 500mg tablet for fever and body pain.", info_hi: "Bukhar aur sharir dard ke liye Paracetamol 500mg goli." },
+  { brand_name: "Aceclo + Para", aliases: ["aceclo para", "aceclo p", "aceclofenac paracetamol", "aceclof para"], salts: [{ salt: "Aceclofenac", mg: 100 }, { salt: "Paracetamol", mg: 325 }], drug_class: "NSAID + Analgesic", default_meal: "PC", info_en: "Pain & body-ache combo containing Aceclofenac + Paracetamol; beware of Paracetamol overlap.", info_hi: "Dard aur sujan ki combo goli — isme Aceclofenac ke sath Paracetamol 325mg bhi hai!" },
+  { brand_name: "Taxim O 200", aliases: ["taxim o", "cefixime 200", "zifi 200"], salts: [{ salt: "Cefixime", mg: 200 }], drug_class: "Antibiotic (Cephalosporin)", default_meal: "PC", info_en: "Bacterial infection antibiotic; take at fixed intervals.", info_hi: "Bacterial infection ke liye antibiotic; samay par khane ke baad lein." },
+  { brand_name: "B-Complex", aliases: ["b complex", "bcomplex", "vitamin b complex", "becosules"], salts: [{ salt: "Vitamin B Complex", mg: 0 }], drug_class: "Vitamin Supplement", default_meal: "PC", info_en: "B-complex supplement for weakness recovery.", info_hi: "Kamzori aur takat ke liye Vitamin B-Complex goli." },
+  { brand_name: "IFA Tablet", aliases: ["ifa", "iron folic acid", "ferrous sulphate"], salts: [{ salt: "Iron", mg: 100 }, { salt: "Folic Acid", mg: 0.5 }], drug_class: "Hematinic Supplement", default_meal: "PC", info_en: "Keep a 2-hour gap from Calcium tablets for full absorption.", info_hi: "Iron + Folic Acid goli; Calcium goli se 2 ghante alag lein." },
+  { brand_name: "Calcium D3", aliases: ["calcium d3", "calcium", "cal d3", "calsium"], salts: [{ salt: "Calcium", mg: 500 }, { salt: "Vitamin D3", mg: 0 }], drug_class: "Mineral Supplement", default_meal: "PC", info_en: "Keep 2-hour gap from Iron (IFA) and Ciprofloxacin.", info_hi: "Haddiyon ke liye Calcium + D3; Iron (IFA) se 2 ghante alag rakhein." },
+  { brand_name: "Levocetirizine 5", aliases: ["levocet", "levocetirizine", "levocet 5"], salts: [{ salt: "Levocetirizine", mg: 5 }], drug_class: "Sedating Antihistamine", default_meal: "HS", info_en: "Allergy relief tablet; best at bedtime due to mild drowsiness.", info_hi: "Allergy aur zukam ke liye; raat ko lena behtar hai." },
+  { brand_name: "ORS Powder", aliases: ["ors", "electral", "oral rehydration salts"], salts: [{ salt: "Electrolytes (ORS)", mg: 0 }], drug_class: "Rehydration Salts", default_meal: "PC", info_en: "Dissolve 1 packet in 1 litre clean drinking water.", info_hi: "Dast ya kamzori me 1 packet 1 litre saaf paani me ghol kar piyein." },
 ];
 
 export const FALLBACK_SAMPLES = [
@@ -62,6 +70,23 @@ export const FALLBACK_SAMPLES = [
       { id: "s3-3", raw_name: "Tab Montair LC", strength: "10mg + 5mg", frequency: "0-0-1", meal: "HS", days: 7, ocr_confidence: 0.72, bbox_hint: { top: 64, left: 8, width: 74, height: 11 } },
     ],
   },
+  {
+    id: "sample-ayush-phc-real",
+    title: "Arogya Kendra Rx (Real Old+New Salt Check)",
+    patient: "Ayush Shukla (Age 21)",
+    clinic: "Star Health DOC Kendra / Arogya Seva Kendra",
+    date: "2026-09-12",
+    notes: "Fever, body pain, loose motion & weakness (2 OP slips combined)",
+    items: [
+      { id: "s4-1", raw_name: "Tab PCM 500", strength: "500 mg", frequency: "1-1-1", meal: "PC", days: 5, ocr_confidence: 0.93 },
+      { id: "s4-2", raw_name: "Tab Aceclo + Para", strength: "100mg + 325mg", frequency: "1-0-1", meal: "PC", days: 5, ocr_confidence: 0.89 },
+      { id: "s4-3", raw_name: "Tab Cefixime 200", strength: "200 mg", frequency: "1-0-1", meal: "PC", days: 5, ocr_confidence: 0.71 },
+      { id: "s4-4", raw_name: "Tab Pan - 40", strength: "40 mg", frequency: "1-0-0", meal: "AC", days: 5, ocr_confidence: 0.94 },
+      { id: "s4-5", raw_name: "Tab IFA", strength: "100mg + 0.5mg", frequency: "1-0-0", meal: "PC", days: 5, ocr_confidence: 0.90 },
+      { id: "s4-6", raw_name: "Tab Calcium D3", strength: "500 mg", frequency: "1-0-0", meal: "PC", days: 15, ocr_confidence: 0.88 },
+      { id: "s4-7", raw_name: "ORS Powder", strength: "Sachet", frequency: "1-0-1", meal: "PC", days: 5, ocr_confidence: 0.92 },
+    ],
+  },
 ];
 
 function lev(a, b) {
@@ -79,20 +104,24 @@ function lev(a, b) {
   return dp[a.length][b.length];
 }
 
+function normStr(rawName) {
+  return String(rawName || "").toLowerCase().replace(/^(tab\.?|cap\.?|syp\.?|inj\.?|tablet|capsule|syrup)\s+/, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
 function matchFallbackMed(rawName) {
-  const norm = rawName.toLowerCase().replace(/^(tab\.?|cap\.?|syp\.?|tablet|capsule)\s+/, "").replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
+  const norm = normStr(rawName);
   if (!norm) return { med: null, score: 0 };
 
   for (const med of FALLBACK_CATALOG) {
-    const all = [med.brand_name.toLowerCase(), ...med.aliases];
+    const all = [normStr(med.brand_name), ...med.aliases.map(normStr)];
     if (all.includes(norm)) return { med, score: 1.0 };
-    if (all.some((c) => norm.includes(c) || c.includes(norm))) return { med, score: 0.92 };
+    if (all.some((c) => c.length >= 4 && (norm.includes(c) || c.includes(norm)))) return { med, score: 0.92 };
   }
 
   let best = null;
   let bestScore = 0;
   for (const med of FALLBACK_CATALOG) {
-    for (const cand of [med.brand_name.toLowerCase(), ...med.aliases]) {
+    for (const cand of [normStr(med.brand_name), ...med.aliases.map(normStr)]) {
       const m = Math.max(norm.length, cand.length);
       const r = m > 0 ? 1 - lev(norm, cand) / m : 0;
       if (r > bestScore) {
@@ -236,6 +265,16 @@ export function runClientSafetyAnalysis(items) {
       title_hi: "Calcium Antibiotic Ka Asar Kam Kar Sakta Hai",
       detail_en: "Keep at least 2 hours gap between Ciprofloxacin and Calcium.",
       detail_hi: "Ciprofloxacin aur Calcium ke beech kam se kam 2 ghante ka gap rakhein.",
+    });
+  }
+  if (presentSalts.has("Iron") && presentSalts.has("Calcium")) {
+    alerts.push({
+      severity: "MODERATE",
+      code: "DRUG_INTERACTION",
+      title_en: "Calcium Blocks Iron (IFA) Absorption",
+      title_hi: "Calcium Aur Iron (IFA) Ek Sath Na Lein",
+      detail_en: "Calcium competes with Iron in the gut; take IFA and Calcium D3 at least 2 hours apart.",
+      detail_hi: "Calcium goli Iron (IFA) ko sokhne se rokti hai — dono ke beech kam se kam 2 ghante ka gap rakhein.",
     });
   }
 

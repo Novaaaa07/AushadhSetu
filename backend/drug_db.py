@@ -298,6 +298,69 @@ SEED_MEDICINES = [
         "Nerve health and vitamin B-complex supplement.",
         "Nason ki kamzori aur Vitamin B ki kami poori karne ke liye.",
     ),
+    (
+        "PCM 500",
+        "pcm 500,pcm,p 500,paracetamol 500mg",
+        [{"salt": "Paracetamol", "mg": 500}],
+        "Analgesic / Antipyretic",
+        "PC",
+        "Generic Paracetamol 500mg tablet for fever and body pain.",
+        "Bukhar aur sharir dard ke liye Paracetamol 500mg goli.",
+    ),
+    (
+        "Aceclo + Para",
+        "aceclo para,aceclo p,aceclofenac paracetamol,aceclof para",
+        [{"salt": "Aceclofenac", "mg": 100}, {"salt": "Paracetamol", "mg": 325}],
+        "NSAID + Analgesic",
+        "PC",
+        "Pain and body-ache combo containing Aceclofenac + Paracetamol; beware of Paracetamol overlap.",
+        "Dard aur sujan ki combo goli — isme Aceclofenac ke sath Paracetamol 325mg bhi hai!",
+    ),
+    (
+        "B-Complex",
+        "b complex,bcomplex,vitamin b complex,becosules",
+        [{"salt": "Vitamin B Complex", "mg": 0}],
+        "Vitamin Supplement",
+        "PC",
+        "B-complex vitamin tablet for weakness and mouth/nerve recovery.",
+        "Kamzori aur takat ke liye Vitamin B-Complex goli.",
+    ),
+    (
+        "IFA Tablet",
+        "ifa,iron folic acid,ferrous sulphate",
+        [{"salt": "Iron", "mg": 100}, {"salt": "Folic Acid", "mg": 0.5}],
+        "Hematinic Supplement",
+        "PC",
+        "Iron + Folic Acid supplement; keep a 2-hour gap from Calcium tablets for full absorption.",
+        "Khoon badhane ki Iron + Folic Acid goli; Calcium goli se 2 ghante alag lein.",
+    ),
+    (
+        "Calcium D3",
+        "calcium d3,calcium,cal d3,calsium",
+        [{"salt": "Calcium", "mg": 500}, {"salt": "Vitamin D3", "mg": 0}],
+        "Mineral Supplement",
+        "PC",
+        "Calcium + Vitamin D3; separate from Iron (IFA) and Ciprofloxacin by 2 hours.",
+        "Haddiyon ke liye Calcium + D3; Iron (IFA) ya Ciprofloxacin se 2 ghante gap par lein.",
+    ),
+    (
+        "Levocetirizine 5",
+        "levocet,levocetirizine,levocet 5,levocetirizine 5",
+        [{"salt": "Levocetirizine", "mg": 5}],
+        "Sedating Antihistamine",
+        "HS",
+        "Allergy/cold relief tablet; best taken at bedtime due to mild drowsiness.",
+        "Allergy aur zukam ke liye; halka aalas aa sakta hai isliye raat ko lein.",
+    ),
+    (
+        "ORS Powder",
+        "ors,electral,oral rehydration salts",
+        [{"salt": "Electrolytes (ORS)", "mg": 0}],
+        "Rehydration Salts",
+        "SOS",
+        "Dissolve 1 packet in 1 litre clean drinking water for dehydration or loose motions.",
+        "Dast ya kamzori me 1 packet 1 litre saaf paani me ghol kar thoda-thoda piyein.",
+    ),
 ]
 
 SALT_MAX_DAILY_MG = {
@@ -367,6 +430,15 @@ SEED_INTERACTIONS = [
         "Calcium (Shelcal) binds to Ciprofloxacin in the stomach; keep at least a 2-hour gap between them.",
         "Calcium goli Ciprofloxacin antibiotic ko sokhne se rokti hai — dono ke beech kam se kam 2 ghante ka gap rakhein.",
     ),
+    (
+        "Iron",
+        "Calcium",
+        "MODERATE",
+        "Calcium Blocks Iron (IFA) Absorption",
+        "Calcium Aur Iron (IFA) Ek Sath Na Lein",
+        "Calcium competes with Iron in the gut; take IFA and Calcium D3 at least 2 hours apart.",
+        "Calcium goli Iron (IFA) ko sharir me sokhne se rokti hai — dono goliyon ke beech kam se kam 2 ghante ka gap rakhein.",
+    ),
 ]
 
 
@@ -433,16 +505,20 @@ def init_db():
             (row[0], row[1], json.dumps(row[2]), row[3], row[4], row[5], row[6]),
         )
 
-    existing_int = cur.execute("SELECT COUNT(*) FROM interactions").fetchone()[0]
-    if existing_int == 0:
-        cur.executemany(
-            """
-            INSERT INTO interactions
-            (salt_a, salt_b, severity, title_en, title_hi, detail_en, detail_hi)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            SEED_INTERACTIONS,
-        )
+    for rule in SEED_INTERACTIONS:
+        exists = cur.execute(
+            "SELECT 1 FROM interactions WHERE salt_a = ? AND salt_b = ?",
+            (rule[0], rule[1]),
+        ).fetchone()
+        if not exists:
+            cur.execute(
+                """
+                INSERT INTO interactions
+                (salt_a, salt_b, severity, title_en, title_hi, detail_en, detail_hi)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                rule,
+            )
 
     conn.commit()
     conn.close()

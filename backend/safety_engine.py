@@ -21,7 +21,7 @@ def levenshtein(a: str, b: str) -> int:
 def normalize_med_name(name: str) -> str:
     cleaned = name.lower().strip()
     cleaned = re.sub(r"^(tab\.?|cap\.?|syp\.?|inj\.?|tablet|capsule|syrup)\s+", "", cleaned)
-    cleaned = re.sub(r"[^a-z0-9\s\-]", " ", cleaned)
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
@@ -30,15 +30,19 @@ def match_medicine_in_catalog(raw_name: str, catalog: list):
     if not norm:
         return None, 0.0
 
-    # 1. Exact brand or alias match
+    # 1. Exact brand or normalized alias match
     for med in catalog:
-        brand_low = med["brand_name"].lower()
-        if norm == brand_low or norm in med["aliases"]:
+        brand_low = normalize_med_name(med["brand_name"])
+        norm_aliases = [normalize_med_name(a) for a in med["aliases"]]
+        if norm == brand_low or norm in norm_aliases:
             return med, 1.0
 
     # 2. Substring token match (e.g. "dolo 650 mg" -> "dolo 650")
     for med in catalog:
-        for candidate in [med["brand_name"].lower()] + med["aliases"]:
+        candidates = [normalize_med_name(med["brand_name"])] + [
+            normalize_med_name(a) for a in med["aliases"]
+        ]
+        for candidate in candidates:
             if len(candidate) >= 4 and (candidate in norm or norm in candidate):
                 return med, 0.92
 
@@ -46,7 +50,10 @@ def match_medicine_in_catalog(raw_name: str, catalog: list):
     best_med = None
     best_ratio = 0.0
     for med in catalog:
-        for candidate in [med["brand_name"].lower()] + med["aliases"]:
+        candidates = [normalize_med_name(med["brand_name"])] + [
+            normalize_med_name(a) for a in med["aliases"]
+        ]
+        for candidate in candidates:
             max_len = max(len(norm), len(candidate))
             if max_len == 0:
                 continue

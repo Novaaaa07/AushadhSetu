@@ -260,11 +260,16 @@ export default function HomePage() {
       setBackendOnline(true);
       setEngineMode(data.mode || "fastapi_live");
       applyBundle(data);
+      const isFallbackDemo = String(data.mode || "").includes("no_api_key") || String(data.mode || "").includes("offline");
       showToast(
-        lang === "hi"
+        isFallbackDemo
+          ? lang === "hi"
+            ? "Photo load ho gayi! Auto AI OCR ke liye backend/.env me GEMINI_API_KEY daalein ya neeche edit karein."
+            : "Photo loaded! Add GEMINI_API_KEY in backend/.env for automatic handwriting OCR, or edit lines below."
+          : lang === "hi"
           ? "Parcha scan ho gaya! Kripya highlight ki gayi dawaiyan check karein."
           : "Prescription analyzed! Verify any amber highlighted lines below.",
-        "teal"
+        isFallbackDemo ? "amber" : "teal"
       );
     } catch {
       const baseSample = FALLBACK_SAMPLES[0];
