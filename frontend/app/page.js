@@ -1,17 +1,21 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   BookmarkCheck,
   CalendarClock,
   Camera,
+  Clock,
   Database,
   FileWarning,
   HeartPulse,
   Home,
   LogIn,
+  Plus,
   ScanLine,
   Settings,
+  Sparkles,
   User,
 } from "lucide-react";
 
@@ -35,15 +39,36 @@ import {
   FALLBACK_SAMPLES,
   runClientSafetyAnalysis,
 } from "../lib/safetyFallback";
+import {
+  appendUserScanLocal,
+  appendUserSearch,
+  clearUserSearchesLocal,
+  createLocalId,
+  loadUserLangPref,
+  loadUserScansLocal,
+  loadUserSearches,
+  loadUserWorkspace,
+  normalizeUserKey,
+  saveUserWorkspace,
+  todayIsoDate,
+} from "../lib/userStorage";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 const USER_STORAGE_KEY = "aushadhsetu_user_v2";
 
-function buildInitialBundle() {
-  const sample = FALLBACK_SAMPLES[0];
+const EMPTY_PERSONAL_BUNDLE = {
+  prescription: null,
+  items: [],
+  alerts: [],
+  timeline: { morning: [], afternoon: [], night: [], sos: [] },
+  summary: {},
+};
+
+function buildDemoBundle(sampleIndex = 0) {
+  const sample = FALLBACK_SAMPLES[sampleIndex] || FALLBACK_SAMPLES[0];
   const analysis = runClientSafetyAnalysis(sample.items);
   return {
-    mode: "client_ready",
+    mode: "sample_demo",
     prescription: {
       id: sample.id,
       title: sample.title,
@@ -58,29 +83,33 @@ function buildInitialBundle() {
 }
 
 export default function HomePage() {
-  const initialBundle = useMemo(() => buildInitialBundle(), []);
-
   // Auth & Language Gate State
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState(null);
+  const userRef = useRef(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
   const [showAuthScreen, setShowAuthScreen] = useState(false);
   const [guestDismissedAuth, setGuestDismissedAuth] = useState(false);
 
   const lang = user?.language || "en";
+  const activeUserKey = normalizeUserKey(user);
 
   const [activeTab, setActiveTab] = useState("home"); // home | catalog | scan | schedule | settings
   const [samples, setSamples] = useState(FALLBACK_SAMPLES);
   const [catalog, setCatalog] = useState(FALLBACK_CATALOG);
-  const [activeSampleId, setActiveSampleId] = useState(FALLBACK_SAMPLES[0].id);
-  const [prescription, setPrescription] = useState(initialBundle.prescription);
-  const [items, setItems] = useState(initialBundle.items);
-  const [alerts, setAlerts] = useState(initialBundle.alerts);
-  const [timeline, setTimeline] = useState(initialBundle.timeline);
-  const [summary, setSummary] = useState(initialBundle.summary);
+  const [activeSampleId, setActiveSampleId] = useState(null);
+  const [viewingDemoSample, setViewingDemoSample] = useState(false);
+  const [prescription, setPrescription] = useState(EMPTY_PERSONAL_BUNDLE.prescription);
+  const [items, setItems] = useState(EMPTY_PERSONAL_BUNDLE.items);
+  const [alerts, setAlerts] = useState(EMPTY_PERSONAL_BUNDLE.alerts);
+  const [timeline, setTimeline] = useState(EMPTY_PERSONAL_BUNDLE.timeline);
+  const [summary, setSummary] = useState(EMPTY_PERSONAL_BUNDLE.summary);
 
   const [backendOnline, setBackendOnline] = useState(false);
   const [medicinesIndexed, setMedicinesIndexed] = useState(FALLBACK_CATALOG.length);
-  const [activeItemId, setActiveItemId] = useState(initialBundle.items[0]?.id || null);
+  const [activeItemId, setActiveItemId] = useState(null);
 
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState(null);
   const [rechecking, setRechecking] = useState(false);
@@ -88,6 +117,10 @@ export default function HomePage() {
   const [takenMap, setTakenMap] = useState({});
   const [speakingId, setSpeakingId] = useState(null);
   const [savedRecords, setSavedRecords] = useState([]);
+  const [searchHistory, setSearchHistory] = useState([]);
+  const [personalScans, setPersonalScans] = useState([]);
+  const [catalogQuerySeed, setCatalogQuerySeed] = useState("");
+  const [searchJumpNonce, setSearchJumpNonce] = useState(0);
   const [toast, setToast] = useState(null);
 
   const previewUrlRef = useRef(null);
@@ -99,6 +132,103 @@ export default function HomePage() {
     }, 3600);
   };
 
+  const applyBundle = useCallback((bundle, { demoMode = false, nextSampleId = null, nextTaken = {} } = {}) => {
+    setViewingDemoSample(demoMode);
+    setActiveSampleId(nextSampleId);
+    setPrescription(bundle?.prescription || null);
+    setItems(bundle?.items || []);
+    setAlerts(bundle?.alerts || []);
+    setTimeline(bundle?.timeline || { morning: [], afternoon: [], night: [], sos: [] });
+    setSummary(bundle?.summary || {});
+    setActiveItemId(bundle?.items?.[0]?.id || null);
+    setTakenMap(nextTaken);
+  }, []);
+
+  const hydrateUserSession = useCallback(
+    async (targetUser) => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+      setUploadedPreviewUrl(null);
+
+      if (!targetUser) {
+        // Preview mode (unauthenticated guest) loads showcase demo cleanly
+        const demo = buildDemoBundle(0);
+        applyBundle(demo, { demoMode: true, nextSampleId: FALLBACK_SAMPLES[0].id, nextTaken: {} });
+        setSearchHistory(loadUserSearches("guest"));
+        setPersonalScans([]);
+        setSavedRecords(await listOfflinePrescriptions("guest"));
+        return;
+      }
+
+      const ukey = normalizeUserKey(targetUser);
+      const ws = loadUserWorkspace(ukey);
+      if (ws && !ws.isDemoSample && Array.isArray(ws.items) && ws.items.length > 0) {
+        applyBundle(ws, {
+          demoMode: false,
+          nextSampleId: "personal",
+          nextTaken: ws.takenMap || {},
+        });
+      } else {
+        // Clean fresh start for brand-new user or user with no saved personal prescription yet
+        applyBundle(EMPTY_PERSONAL_BUNDLE, { demoMode: false, nextSampleId: null, nextTaken: {} });
+      }
+
+      const localSearches = loadUserSearches(ukey);
+      const localScans = loadUserScansLocal(ukey);
+      setSearchHistory(localSearches);
+      setPersonalScans(localScans);
+      setSavedRecords(await listOfflinePrescriptions(ukey));
+
+      try {
+        const histRes = await fetch(`${API_BASE}/api/history?user_key=${encodeURIComponent(ukey)}`);
+        if (histRes.ok) {
+          const histData = await histRes.json();
+          if (Array.isArray(histData.searches) && histData.searches.length > 0) {
+            const seen = new Set(localSearches.map((s) => String(s.query_text || "").toLowerCase()));
+            const merged = [...localSearches];
+            histData.searches.forEach((s) => {
+              const key = String(s.query_text || "").toLowerCase();
+              if (key && !seen.has(key)) {
+                seen.add(key);
+                merged.push(s);
+              }
+            });
+            setSearchHistory(merged.slice(0, 15));
+          }
+          if (Array.isArray(histData.scans) && histData.scans.length > 0) {
+            const localIds = new Set(localScans.map((s) => s.id));
+            const remoteMapped = histData.scans
+              .filter((r) => !localIds.has(`srv-${r.id}`))
+              .map((r) => ({
+                id: `srv-${r.id}`,
+                patient_label: r.patient_label,
+                source_mode: r.source_mode,
+                prescription: {
+                  id: `srv-${r.id}`,
+                  title: r.patient_label,
+                  patient: r.patient_label,
+                  clinic: "Cloud Saved Audit",
+                  date: String(r.created_at || "").slice(0, 10) || "Saved",
+                  notes: r.source_mode,
+                },
+                items: r.items || [],
+                alerts: r.safety?.alerts || [],
+                summary: r.safety?.summary || {},
+                timeline: runClientSafetyAnalysis(r.items || []).timeline,
+                created_at: r.created_at,
+              }));
+            setPersonalScans([...localScans, ...remoteMapped].slice(0, 12));
+          }
+        }
+      } catch {
+        // Offline / Render sleeping resilient
+      }
+    },
+    [applyBundle]
+  );
+
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -107,25 +237,23 @@ export default function HomePage() {
     let cancelled = false;
 
     async function bootstrap() {
-      // Load saved local session safely on client mount
+      let hydratedFromStorage = null;
       if (typeof window !== "undefined") {
         try {
           const rawUser = window.localStorage.getItem(USER_STORAGE_KEY);
           if (rawUser && !cancelled) {
-            const parsed = JSON.parse(rawUser);
-            setUser(parsed);
+            hydratedFromStorage = JSON.parse(rawUser);
+            setUser(hydratedFromStorage);
           }
         } catch {
           // Ignore malformed storage
         }
+        if (hydratedFromStorage) {
+          await hydrateUserSession(hydratedFromStorage);
+        }
         if (!cancelled) {
           setAuthReady(true);
         }
-      }
-
-      const offlineList = await listOfflinePrescriptions();
-      if (!cancelled) {
-        setSavedRecords(offlineList);
       }
 
       try {
@@ -133,9 +261,8 @@ export default function HomePage() {
         if (!healthRes.ok) throw new Error("Health check failed");
         const healthData = await healthRes.json();
 
-        const [samplesRes, firstRes, medsRes] = await Promise.all([
+        const [samplesRes, medsRes] = await Promise.all([
           fetch(`${API_BASE}/api/samples`),
-          fetch(`${API_BASE}/api/samples/${FALLBACK_SAMPLES[0].id}`),
           fetch(`${API_BASE}/api/medicines`),
         ]);
 
@@ -155,15 +282,6 @@ export default function HomePage() {
             setCatalog(mData.medicines);
           }
         }
-        if (firstRes.ok) {
-          const fData = await firstRes.json();
-          setPrescription(fData.prescription);
-          setItems(fData.items || []);
-          setAlerts(fData.alerts || []);
-          setTimeline(fData.timeline || { morning: [], afternoon: [], night: [], sos: [] });
-          setSummary(fData.summary || {});
-          setActiveItemId(fData.items?.[0]?.id || null);
-        }
       } catch {
         if (!cancelled) {
           setBackendOnline(false);
@@ -174,23 +292,27 @@ export default function HomePage() {
     bootstrap();
 
     const unsubFirebase = subscribeFirebaseAuth((fbUser) => {
-      if (cancelled || !fbUser) return;
-      const prefKey = fbUser.uid || fbUser.email || fbUser.phoneNumber;
-      let storedLang = "";
-      try {
-        storedLang = window.localStorage.getItem(`aushadhsetu_lang_${prefKey}`) || "";
-      } catch {
-        storedLang = "";
-      }
-      setUser({
+      if (cancelled || !fbUser || userRef.current) return;
+      const ukey = normalizeUserKey({
         uid: fbUser.uid,
+        email: fbUser.email,
+        phone: fbUser.phoneNumber,
+      });
+      const storedLang = loadUserLangPref(ukey);
+      if (!storedLang) return;
+      const restored = {
+        uid: fbUser.uid,
+        userKey: ukey,
         name: fbUser.displayName || fbUser.email?.split("@")[0] || "Patient User",
         email: fbUser.email || "",
         phone: fbUser.phoneNumber || "",
         photoURL: fbUser.photoURL || "",
         provider: fbUser.providerData?.[0]?.providerId || "firebase",
         language: storedLang,
-      });
+      };
+      setUser(restored);
+      window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(restored));
+      hydrateUserSession(restored);
       setAuthReady(true);
     });
 
@@ -204,7 +326,7 @@ export default function HomePage() {
         URL.revokeObjectURL(previewUrlRef.current);
       }
     };
-  }, []);
+  }, [hydrateUserSession]);
 
   const persistUser = (u) => {
     setUser(u);
@@ -222,6 +344,7 @@ export default function HomePage() {
     setShowAuthScreen(false);
     setGuestDismissedAuth(true);
     setActiveTab("home");
+    hydrateUserSession(authenticatedUser);
   };
 
   const handleLogout = async () => {
@@ -230,7 +353,12 @@ export default function HomePage() {
     } catch {
       // Ignore signout cleanup errors
     }
+    clearPreviewUrl();
     persistUser(null);
+    applyBundle(EMPTY_PERSONAL_BUNDLE, { demoMode: false, nextSampleId: null, nextTaken: {} });
+    setSavedRecords([]);
+    setSearchHistory([]);
+    setPersonalScans([]);
     setGuestDismissedAuth(false);
     setShowAuthScreen(true);
   };
@@ -238,7 +366,7 @@ export default function HomePage() {
   const handleSettingsLanguageChange = async (newLang) => {
     const nextUser = { ...(user || { name: "Guest User", provider: "guest" }), language: newLang };
     persistUser(nextUser);
-    saveUserLangPref(nextUser.uid || nextUser.email || nextUser.phone, newLang);
+    saveUserLangPref(normalizeUserKey(nextUser), newLang);
     try {
       if (nextUser?.id && typeof nextUser.id === "number" && nextUser.id < 1000000) {
         await fetch(`${API_BASE}/api/auth/language`, {
@@ -275,45 +403,87 @@ export default function HomePage() {
     setSpeakingId(null);
   };
 
-  const applyBundle = (bundle) => {
-    setPrescription(bundle.prescription);
-    setItems(bundle.items || []);
-    setAlerts(bundle.alerts || []);
-    setTimeline(bundle.timeline || { morning: [], afternoon: [], night: [], sos: [] });
-    setSummary(bundle.summary || {});
-    setActiveItemId(bundle.items?.[0]?.id || null);
-    setTakenMap({});
-    stopAudio();
-  };
-
   const handleSelectSample = async (sampleId, nextTab = "home") => {
     clearPreviewUrl();
-    setActiveSampleId(sampleId);
     setActiveTab(nextTab);
+    stopAudio();
 
     try {
       const res = await fetch(`${API_BASE}/api/samples/${sampleId}`);
       if (!res.ok) throw new Error("Backend sample unavailable");
       const data = await res.json();
       setBackendOnline(true);
-      applyBundle(data);
+      applyBundle(data, { demoMode: true, nextSampleId: sampleId, nextTaken: {} });
       return;
     } catch {
-      const fallback = FALLBACK_SAMPLES.find((s) => s.id === sampleId) || FALLBACK_SAMPLES[0];
-      const analyzed = runClientSafetyAnalysis(fallback.items);
+      const idx = FALLBACK_SAMPLES.findIndex((s) => s.id === sampleId);
       setBackendOnline(false);
-      applyBundle({
-        prescription: {
-          id: fallback.id,
-          title: fallback.title,
-          patient: fallback.patient,
-          clinic: fallback.clinic,
-          date: fallback.date,
-          image_url: fallback.image_url || null,
-          notes: fallback.notes,
-        },
-        ...analyzed,
+      applyBundle(buildDemoBundle(idx >= 0 ? idx : 0), {
+        demoMode: true,
+        nextSampleId: sampleId,
+        nextTaken: {},
       });
+    }
+  };
+
+  const handleReturnToMyWorkspace = () => {
+    stopAudio();
+    if (user) {
+      hydrateUserSession(user);
+    } else {
+      setShowAuthScreen(true);
+    }
+  };
+
+  const persistPersonalSnapshot = (bundle, sourceMode = "personal_audit", nextTaken = takenMap) => {
+    if (!user) return;
+    saveUserWorkspace(activeUserKey, {
+      prescription: bundle.prescription,
+      items: bundle.items || [],
+      alerts: bundle.alerts || [],
+      timeline: bundle.timeline || {},
+      summary: bundle.summary || {},
+      isDemoSample: false,
+      takenMap: nextTaken,
+    });
+    setPersonalScans(
+      appendUserScanLocal(activeUserKey, {
+        id: bundle.prescription?.id || createLocalId("rx"),
+        source_mode: sourceMode,
+        ...bundle,
+      })
+    );
+  };
+
+  const handleStartManualRx = () => {
+    clearPreviewUrl();
+    stopAudio();
+    const starterItem = {
+      id: createLocalId("med"),
+      raw_name: "Tab Dolo 650",
+      matched_name: "Dolo 650",
+      drug_class: "Analgesic",
+      ocr_confidence: 1.0,
+      needs_review: false,
+      strength: "650 mg",
+      frequency: "1-0-1",
+      meal: "PC",
+      days: 5,
+    };
+    const analyzed = runClientSafetyAnalysis([starterItem]);
+    const newRx = {
+      id: createLocalId("personal"),
+      title: "My Personal Prescription",
+      patient: user?.name || "Personal Prescription",
+      clinic: "Manual Entry",
+      date: todayIsoDate(),
+      notes: "Edit, add, or remove medicines below to run active-salt checks.",
+    };
+    const bundle = { prescription: newRx, ...analyzed };
+    applyBundle(bundle, { demoMode: false, nextSampleId: "personal", nextTaken: {} });
+    setActiveTab("home");
+    if (user) {
+      saveUserWorkspace(activeUserKey, { ...bundle, isDemoSample: false, takenMap: {} });
     }
   };
 
@@ -331,13 +501,16 @@ export default function HomePage() {
     const objUrl = URL.createObjectURL(file);
     previewUrlRef.current = objUrl;
     setUploadedPreviewUrl(objUrl);
-    setActiveSampleId("uploaded");
     setActiveTab(nextTab);
+
+    const patientName =
+      file.name.replace(/\.[^.]+$/, "") || user?.name || "Uploaded Patient Rx";
 
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("patient_label", file.name.replace(/\.[^.]+$/, "") || "Uploaded Patient Rx");
+      formData.append("patient_label", patientName);
+      formData.append("user_key", activeUserKey);
 
       const res = await fetch(`${API_BASE}/api/analyze-prescription`, {
         method: "POST",
@@ -346,43 +519,72 @@ export default function HomePage() {
       if (!res.ok) throw new Error("Upload API error");
       const data = await res.json();
       setBackendOnline(true);
-      applyBundle(data);
+      applyBundle(data, { demoMode: false, nextSampleId: "personal", nextTaken: {} });
+
+      persistPersonalSnapshot(
+        {
+          prescription: {
+            ...(data.prescription || {}),
+            id: data.prescription?.id || createLocalId("scan"),
+          },
+          items: data.items || [],
+          alerts: data.alerts || [],
+          timeline: data.timeline || {},
+          summary: data.summary || {},
+        },
+        data.mode || "upload_scan",
+        {}
+      );
 
       const isFallbackDemo = String(data.mode || "").includes("no_api_key");
       showToast(
         isFallbackDemo
           ? pickLang(lang, {
-              en: "Photo loaded! Add GEMINI_API_KEY in backend/.env for automatic OCR, or edit below.",
-              hi: "फोटो लोड हो गई! ऑटो OCR के लिए GEMINI_API_KEY जोड़ें या नीचे एडिट करें।",
-              hinglish: "Photo load ho gayi! Auto OCR ke liye backend/.env me GEMINI_API_KEY daalein ya neeche edit karein.",
+              en: "Photo loaded! Edit medicines below to verify salts.",
+              hi: "फोटो लोड हो गई! सॉल्ट जाँचने के लिए नीचे दवाइयाँ एडिट करें।",
+              hinglish: "Photo load ho gayi! Neeche dawaiyan edit karke salt check karein.",
             })
-          : "Prescription analyzed!",
+          : "Prescription analyzed & saved to your history!",
         isFallbackDemo ? "amber" : "blue"
       );
     } catch {
-      const baseSample = FALLBACK_SAMPLES[0];
-      const analyzed = runClientSafetyAnalysis(baseSample.items);
+      const starterItems = [
+        {
+          id: createLocalId("up"),
+          raw_name: "Tab PCM 500",
+          strength: "500 mg",
+          frequency: "1-0-1",
+          meal: "PC",
+          days: 5,
+          ocr_confidence: 1.0,
+        },
+      ];
+      const analyzed = runClientSafetyAnalysis(starterItems);
       setBackendOnline(false);
-      applyBundle({
+      const offlineBundle = {
         prescription: {
-          id: `upload-${Date.now()}`,
+          id: createLocalId("upload"),
           title: file.name,
-          patient: "Uploaded Capture (Offline)",
-          clinic: "Local Device Scan",
-          date: "Today",
-          notes: "Edit medicines below to run safety audit",
+          patient: patientName,
+          clinic: "Device Photo Scan",
+          date: todayIsoDate(),
+          notes: "Edit or add medicines below to check salt overlaps",
         },
         ...analyzed,
-      });
+      };
+      applyBundle(offlineBundle, { demoMode: false, nextSampleId: "personal", nextTaken: {} });
+      persistPersonalSnapshot(offlineBundle, "device_upload", {});
     }
   };
 
   const runRecheck = async (customItems = items) => {
     setRechecking(true);
+    const shouldSavePersonal = Boolean(user && !viewingDemoSample);
     try {
       const payload = {
-        patient_label: prescription?.patient || "Walk-in Patient",
-        save_history: true,
+        patient_label: prescription?.patient || user?.name || "My Prescription",
+        user_key: activeUserKey,
+        save_history: shouldSavePersonal,
         items: customItems.map((it) => ({
           id: it.id,
           raw_name: it.raw_name,
@@ -407,6 +609,20 @@ export default function HomePage() {
       setAlerts(data.alerts || []);
       setTimeline(data.timeline || { morning: [], afternoon: [], night: [], sos: [] });
       setSummary(data.summary || {});
+
+      if (shouldSavePersonal) {
+        persistPersonalSnapshot(
+          {
+            prescription,
+            items: data.items || [],
+            alerts: data.alerts || [],
+            timeline: data.timeline || {},
+            summary: data.summary || {},
+          },
+          "personal_audit"
+        );
+      }
+
       showToast(
         pickLang(lang, {
           en: "Safety audit updated!",
@@ -422,6 +638,10 @@ export default function HomePage() {
       setAlerts(analyzed.alerts);
       setTimeline(analyzed.timeline);
       setSummary(analyzed.summary);
+
+      if (shouldSavePersonal) {
+        persistPersonalSnapshot({ prescription, ...analyzed }, "personal_audit");
+      }
     } finally {
       setRechecking(false);
     }
@@ -442,7 +662,7 @@ export default function HomePage() {
   };
 
   const handleAddItem = () => {
-    const newId = `custom-${Date.now()}`;
+    const newId = createLocalId("custom");
     const newMed = {
       id: newId,
       raw_name: "Tab Dolo 650",
@@ -471,10 +691,24 @@ export default function HomePage() {
   };
 
   const handleToggleTaken = (slotItemKey) => {
-    setTakenMap((prev) => ({
-      ...prev,
-      [slotItemKey]: !prev[slotItemKey],
-    }));
+    setTakenMap((prev) => {
+      const next = {
+        ...prev,
+        [slotItemKey]: !prev[slotItemKey],
+      };
+      if (user && !viewingDemoSample && items.length > 0) {
+        saveUserWorkspace(activeUserKey, {
+          prescription,
+          items,
+          alerts,
+          timeline,
+          summary,
+          isDemoSample: false,
+          takenMap: next,
+        });
+      }
+      return next;
+    });
   };
 
   const handleSpeakText = (audioKey, text) => {
@@ -531,9 +765,14 @@ export default function HomePage() {
   };
 
   const handleSaveOffline = async () => {
-    const recordId = prescription?.id || `rx-${Date.now()}`;
+    if (!prescription || items.length === 0) {
+      showToast("Scan or add medicines first before saving.", "amber");
+      return;
+    }
+    const recordId = `${activeUserKey}__${prescription?.id || createLocalId("rx")}`;
     const ok = await savePrescriptionOffline({
       recordId,
+      userKey: activeUserKey,
       prescription: { ...prescription, id: recordId },
       items,
       alerts,
@@ -542,12 +781,25 @@ export default function HomePage() {
       takenMap,
     });
     if (ok) {
-      setSavedRecords(await listOfflinePrescriptions());
+      setSavedRecords(await listOfflinePrescriptions(activeUserKey));
+      if (user) {
+        setPersonalScans(
+          appendUserScanLocal(activeUserKey, {
+            id: recordId,
+            source_mode: "saved_offline",
+            prescription: { ...prescription, id: recordId },
+            items,
+            alerts,
+            timeline,
+            summary,
+          })
+        );
+      }
       showToast(
         pickLang(lang, {
-          en: "Saved offline in device IndexedDB!",
-          hi: "पर्चा ऑफ़लाइन सेव हो गया!",
-          hinglish: "Parcha device me offline save ho gaya!",
+          en: "Saved to your private offline history!",
+          hi: "आपके निजी इतिहास में ऑफ़लाइन सेव हो गया!",
+          hinglish: "Aapke personal history me offline save ho gaya!",
         }),
         "blue"
       );
@@ -556,15 +808,71 @@ export default function HomePage() {
 
   const handleLoadSaved = (rec) => {
     clearPreviewUrl();
-    setActiveSampleId(rec.recordId);
-    setPrescription(rec.prescription);
-    setItems(rec.items || []);
-    setAlerts(rec.alerts || []);
-    setTimeline(rec.timeline || { morning: [], afternoon: [], night: [], sos: [] });
-    setSummary(rec.summary || {});
-    setTakenMap(rec.takenMap || {});
-    setActiveTab("home");
     stopAudio();
+    const loadedBundle = {
+      prescription: rec.prescription || {
+        id: rec.id,
+        title: rec.patient_label || "Saved Prescription",
+        patient: rec.patient_label || user?.name || "Saved Prescription",
+        clinic: "Saved History",
+        date: "Saved",
+      },
+      items: rec.items || [],
+      alerts: rec.alerts || [],
+      timeline: rec.timeline || runClientSafetyAnalysis(rec.items || []).timeline,
+      summary: rec.summary || runClientSafetyAnalysis(rec.items || []).summary,
+    };
+    applyBundle(loadedBundle, {
+      demoMode: false,
+      nextSampleId: "personal",
+      nextTaken: rec.takenMap || {},
+    });
+    if (user) {
+      saveUserWorkspace(activeUserKey, {
+        ...loadedBundle,
+        isDemoSample: false,
+        takenMap: rec.takenMap || {},
+      });
+    }
+    setActiveTab("home");
+  };
+
+  const handleRecordSearch = async (queryText, matchedBrand = "", sourceMode = "catalog") => {
+    const clean = (queryText || "").trim();
+    if (!clean) return;
+    setSearchHistory(appendUserSearch(activeUserKey, clean, matchedBrand, sourceMode));
+    try {
+      await fetch(`${API_BASE}/api/search-history`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_key: activeUserKey,
+          query_text: clean,
+          matched_brand: matchedBrand,
+          source_mode: sourceMode,
+        }),
+      });
+    } catch {
+      // Offline / sleeping backend resilient
+    }
+  };
+
+  const handleClearSearchHistory = async () => {
+    setSearchHistory(clearUserSearchesLocal(activeUserKey));
+    try {
+      await fetch(
+        `${API_BASE}/api/search-history?user_key=${encodeURIComponent(activeUserKey)}`,
+        { method: "DELETE" }
+      );
+    } catch {
+      // Ignore offline error
+    }
+  };
+
+  const handleJumpToSearch = (term) => {
+    setCatalogQuerySeed(term);
+    setSearchJumpNonce((n) => n + 1);
+    setActiveTab("catalog");
   };
 
   // Show Auth / Language Onboarding screen before entering app when not yet signed in or language unset
@@ -580,6 +888,7 @@ export default function HomePage() {
         onCancelToGuest={() => {
           setGuestDismissedAuth(true);
           setShowAuthScreen(false);
+          hydrateUserSession(null);
         }}
       />
     );
@@ -705,7 +1014,16 @@ export default function HomePage() {
 
         {/* TAB: OPEN-SOURCE MEDICINE SEARCH (176+ MEDS + OPENFDA) */}
         {activeTab === "catalog" ? (
-          <SaltCatalogView catalog={catalog} lang={lang} apiBase={API_BASE} />
+          <SaltCatalogView
+            key={`catalog-${searchJumpNonce}`}
+            catalog={catalog}
+            lang={lang}
+            apiBase={API_BASE}
+            initialQuery={catalogQuerySeed}
+            recentSearches={searchHistory}
+            onRecordSearch={handleRecordSearch}
+            onClearSearchHistory={handleClearSearchHistory}
+          />
         ) : null}
 
         {/* TAB: DAILY SCHEDULE */}
@@ -733,32 +1051,82 @@ export default function HomePage() {
           />
         ) : null}
 
-        {/* TAB: HOME / AUDIT WORKSPACE */}
+        {/* TAB: HOME / PERSONAL WORKSPACE + HISTORY + SAMPLE DEMOS */}
         {activeTab === "home" ? (
           <>
-            {/* Quick Upload Prescription Hero Banner (Figma medicine2 pattern) */}
+            {/* Clear Demo Sample Banner whenever viewing sample data */}
+            {viewingDemoSample ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 print:hidden">
+                <div className="flex items-center gap-2 font-bold">
+                  <Sparkles className="h-4 w-4 text-amber-600 shrink-0" />
+                  <span>
+                    {pickLang(lang, {
+                      en: `Viewing Demo Sample (${prescription?.patient || "Example"}) — Practice preview only, not your personal history.`,
+                      hi: `डेमो उदाहरण (${prescription?.patient || "Sample"}) — यह केवल अभ्यास के लिए है, आपका निजी पर्चा नहीं।`,
+                      hinglish: `Demo Sample (${prescription?.patient || "Example"}) — Sirf practice example hai, aapki personal history me save nahi.`,
+                    })}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleReturnToMyWorkspace}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white border border-amber-300 px-3.5 py-1.5 text-xs font-extrabold text-amber-950 hover:bg-amber-100 transition cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>
+                    {user
+                      ? pickLang(lang, {
+                          en: "Back to My Workspace",
+                          hi: "मेरे डैशबोर्ड पर वापस जाएँ",
+                          hinglish: "My Workspace Par Wapas",
+                        })
+                      : "Sign In / Sign Up"}
+                  </span>
+                </button>
+              </div>
+            ) : null}
+
+            {/* Quick Upload Prescription Hero Banner */}
             <div className="rounded-3xl bg-gradient-to-r from-[#246BFD] to-[#1B55DB] p-5 text-white shadow-md shadow-blue-600/20 flex flex-wrap items-center justify-between gap-4 print:hidden">
               <div className="space-y-1">
                 <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider">
-                  {pickLang(lang, {
-                    en: "Smart Prescription Check",
-                    hi: "स्मार्ट पर्चा जाँच",
-                    hinglish: "Smart Parcha Scanner",
-                  })}
+                  {user
+                    ? pickLang(lang, {
+                        en: `${user.name.split(" ")[0]}'s Private Folio`,
+                        hi: `${user.name.split(" ")[0]} का निजी पर्चा फ़ोलियो`,
+                        hinglish: `${user.name.split(" ")[0]}'s Private Pill Folio`,
+                      })
+                    : pickLang(lang, {
+                        en: "Demo Showcase Mode",
+                        hi: "डेमो प्रीव्यू मोड",
+                        hinglish: "Demo Preview Mode",
+                      })}
                 </span>
                 <h2 className="text-lg sm:text-xl font-extrabold">
-                  {pickLang(lang, {
-                    en: "Scan Prescription or Lookup Any Medicine",
-                    hi: "अपना पर्चा स्कैन करें या किसी भी दवाई का काम जानें",
-                    hinglish: "Parcha Scan Karein Ya Kisi Bhi Dawai Ka Kaam Search Karein",
-                  })}
+                  {items.length === 0 && !viewingDemoSample
+                    ? pickLang(lang, {
+                        en: `Welcome, ${user?.name?.split(" ")[0] || "Friend"}! Start Your Own Pill Folio`,
+                        hi: `स्वागत है, ${user?.name?.split(" ")[0] || ""}! अपना निजी पर्चा या दवाई जाँच शुरू करें`,
+                        hinglish: `Swagat hai, ${user?.name?.split(" ")[0] || "Dost"}! Apna Parcha Scan Ya Dawai Check Shuru Karein`,
+                      })
+                    : pickLang(lang, {
+                        en: "Scan Prescription or Lookup Any Medicine",
+                        hi: "अपना पर्चा स्कैन करें या किसी भी दवाई का काम जानें",
+                        hinglish: "Parcha Scan Karein Ya Kisi Bhi Dawai Ka Kaam Search Karein",
+                      })}
                 </h2>
                 <p className="text-xs text-blue-100">
-                  {pickLang(lang, {
-                    en: "Includes your uploaded Ayush Shukla prescription + 176+ open-source drug guides.",
-                    hi: "आयुष शुक्ला का अपलोड पर्चा व 176+ दवाइयों की जानकारी तैयार है।",
-                    hinglish: "Ayush Shukla ka uploaded parcha + 176+ open-source medicines ready hain.",
-                  })}
+                  {items.length === 0 && !viewingDemoSample
+                    ? pickLang(lang, {
+                        en: "Your account is clean & isolated — upload your Rx, add medicines manually, or search 176+ drug guides.",
+                        hi: "आपका खाता बिल्कुल नया व सुरक्षित है — अपना पर्चा अपलोड करें, दवाई जोड़ें या 176+ दवाइयाँ खोजें।",
+                        hinglish: "Aapka account bilkul fresh aur private hai — apna parcha upload karein ya 176+ dawaiyan search karein.",
+                      })
+                    : pickLang(lang, {
+                        en: "Check active Salt Composition, repeated salt risks & medicine working guides.",
+                        hi: "सक्रिय सॉल्ट, दोहराई गई दवाइयों की चेतावनी और कार्यप्रणाली देखें।",
+                        hinglish: "Active Salt Composition, repeat warnings aur medicine working dekhein.",
+                      })}
                 </p>
               </div>
 
@@ -771,144 +1139,292 @@ export default function HomePage() {
                   <Camera className="h-4 w-4" />
                   <span>
                     {pickLang(lang, {
-                      en: "Open Scanner",
-                      hi: "स्कैनर खोलें",
-                      hinglish: "Open Scanner",
+                      en: "Scan / Upload Rx",
+                      hi: "पर्चा स्कैन करें",
+                      hinglish: "Scan / Upload Rx",
                     })}
                   </span>
                 </button>
                 <button
                   type="button"
-                  onClick={handleSaveOffline}
+                  onClick={handleStartManualRx}
                   className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/25 cursor-pointer"
                 >
-                  <BookmarkCheck className="h-4 w-4" />
+                  <Plus className="h-4 w-4" />
                   <span>
-                    {pickLang(lang, { en: "Save Offline", hi: "सेव करें", hinglish: "Save Offline" })}
+                    {pickLang(lang, { en: "Add Medicines", hi: "दवाई जोड़ें", hinglish: "Add Meds Manually" })}
                   </span>
                 </button>
-              </div>
-            </div>
-
-            {/* Prescription Case Selector Pills */}
-            <div className="flex gap-2 overflow-x-auto pb-1 print:hidden">
-              {samples.map((s) => {
-                const active = activeSampleId === s.id && !uploadedPreviewUrl;
-                return (
+                {items.length > 0 ? (
                   <button
-                    key={s.id}
                     type="button"
-                    onClick={() => handleSelectSample(s.id, "home")}
-                    className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition cursor-pointer ${
-                      active
-                        ? "border-[#246BFD] bg-[#EEF4FF] text-[#1E4FD9] ring-1 ring-[#246BFD]"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-blue-200"
-                    }`}
+                    onClick={handleSaveOffline}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/25 cursor-pointer"
                   >
-                    <p className="text-xs font-extrabold">{s.patient}</p>
-                    <p className="text-[11px] opacity-80">{s.title}</p>
+                    <BookmarkCheck className="h-4 w-4" />
+                    <span>
+                      {pickLang(lang, { en: "Save Offline", hi: "सेव करें", hinglish: "Save Offline" })}
+                    </span>
                   </button>
-                );
-              })}
-            </div>
-
-            <BentoKpiStrip
-              items={items}
-              alerts={alerts}
-              summary={summary}
-              timeline={timeline}
-              takenMap={takenMap}
-              lang={lang}
-            />
-
-            <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/75 px-4 py-2.5 text-xs text-amber-950 print:hidden">
-              <FileWarning className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-              <p>
-                {pickLang(lang, {
-                  en: "Informational safety aid only — always confirm handwritten names & dosage changes with your doctor or pharmacist.",
-                  hi: "केवल जानकारी हेतु — किसी भी दवाई की मात्रा बदलने से पहले अपने डॉक्टर या फार्मासिस्ट से पुष्टि अवश्य करें।",
-                  hinglish: "Informational help only — dose badalne se pehle doctor ya pharmacist se zaroor confirm karein.",
-                })}
-              </p>
-            </div>
-
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start print:hidden">
-              <div className="lg:col-span-5">
-                <PrescriptionViewer
-                  prescription={prescription}
-                  items={items}
-                  uploadedPreviewUrl={uploadedPreviewUrl}
-                  activeItemId={activeItemId}
-                  onFocusItem={setActiveItemId}
-                  lang={lang}
-                />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("catalog")}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/25 cursor-pointer"
+                  >
+                    <Database className="h-4 w-4" />
+                    <span>176+ Meds</span>
+                  </button>
+                )}
               </div>
-              <div className="lg:col-span-7">
-                <SafetyReviewPanel
+            </div>
+
+            {/* Active Prescription Audit & Timeline (Shown ONLY once user scans/adds meds OR opens a Demo Sample) */}
+            {items.length > 0 ? (
+              <>
+                <BentoKpiStrip
                   items={items}
                   alerts={alerts}
                   summary={summary}
+                  timeline={timeline}
+                  takenMap={takenMap}
                   lang={lang}
-                  activeItemId={activeItemId}
-                  onFocusItem={setActiveItemId}
-                  onUpdateItem={handleUpdateItem}
-                  onAddItem={handleAddItem}
-                  onRemoveItem={handleRemoveItem}
-                  onRecheck={() => runRecheck(items)}
-                  rechecking={rechecking}
                 />
-              </div>
-            </section>
 
-            <PillTimeline
-              timeline={timeline}
-              lang={lang}
-              takenMap={takenMap}
-              onToggleTaken={handleToggleTaken}
-              onSpeakText={handleSpeakText}
-              speakingId={speakingId}
-              onSpeakAll={handleSpeakAll}
-              onPrint={() => window.print()}
-            />
+                <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/75 px-4 py-2.5 text-xs text-amber-950 print:hidden">
+                  <FileWarning className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p>
+                    {pickLang(lang, {
+                      en: "Informational safety aid only — always confirm handwritten names & dosage changes with your doctor or pharmacist.",
+                      hi: "केवल जानकारी हेतु — किसी भी दवाई की मात्रा बदलने से पहले अपने डॉक्टर या फार्मासिस्ट से पुष्टि अवश्य करें।",
+                      hinglish: "Informational help only — dose badalne se pehle doctor ya pharmacist se zaroor confirm karein.",
+                    })}
+                  </p>
+                </div>
 
-            {savedRecords.length > 0 ? (
-              <div className="figma-card rounded-3xl p-4 space-y-2.5 print:hidden">
-                <p className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">
-                  Offline Saved Prescriptions ({savedRecords.length})
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {savedRecords.map((rec) => (
-                    <div
-                      key={rec.recordId}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3"
-                    >
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start print:hidden">
+                  <div className="lg:col-span-5">
+                    <PrescriptionViewer
+                      prescription={prescription}
+                      items={items}
+                      uploadedPreviewUrl={uploadedPreviewUrl}
+                      activeItemId={activeItemId}
+                      onFocusItem={setActiveItemId}
+                      lang={lang}
+                    />
+                  </div>
+                  <div className="lg:col-span-7">
+                    <SafetyReviewPanel
+                      items={items}
+                      alerts={alerts}
+                      summary={summary}
+                      lang={lang}
+                      activeItemId={activeItemId}
+                      onFocusItem={setActiveItemId}
+                      onUpdateItem={handleUpdateItem}
+                      onAddItem={handleAddItem}
+                      onRemoveItem={handleRemoveItem}
+                      onRecheck={() => runRecheck(items)}
+                      rechecking={rechecking}
+                    />
+                  </div>
+                </section>
+
+                <PillTimeline
+                  timeline={timeline}
+                  lang={lang}
+                  takenMap={takenMap}
+                  onToggleTaken={handleToggleTaken}
+                  onSpeakText={handleSpeakText}
+                  speakingId={speakingId}
+                  onSpeakAll={handleSpeakAll}
+                  onPrint={() => window.print()}
+                />
+              </>
+            ) : null}
+
+            {/* Signed-in User Personal History (Searches + Scans + Offline Saved) */}
+            {user ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
+                <div className="figma-card rounded-3xl p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                      <Clock className="h-3.5 w-3.5 text-[#246BFD]" />
+                      {pickLang(lang, {
+                        en: `My Prescription History (${personalScans.length + savedRecords.length})`,
+                        hi: `मेरे पर्चे व इतिहास (${personalScans.length + savedRecords.length})`,
+                        hinglish: `Meri Prescription History (${personalScans.length + savedRecords.length})`,
+                      })}
+                    </p>
+                  </div>
+
+                  {personalScans.length === 0 && savedRecords.length === 0 ? (
+                    <p className="text-xs text-slate-500 rounded-2xl border border-dashed border-slate-200 p-4 text-center">
+                      {pickLang(lang, {
+                        en: "No personal prescriptions saved yet. Scan a slip or click 'Add Meds Manually' above!",
+                        hi: "अभी तक कोई निजी पर्चा सेव नहीं है। ऊपर से नया पर्चा स्कैन करें या दवाई जोड़ें।",
+                        hinglish: "Abhi aapki personal history khali hai — upar se apna parcha scan karein ya dawai add karein!",
+                      })}
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {savedRecords.map((rec) => (
+                        <div
+                          key={rec.recordId}
+                          className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleLoadSaved(rec)}
+                            className="text-left min-w-0 flex-1 cursor-pointer"
+                          >
+                            <p className="text-xs font-extrabold text-slate-900 truncate">
+                              {rec.prescription?.patient || rec.recordId}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              Saved Offline · {rec.items?.length || 0} meds
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteOfflinePrescription(rec.recordId);
+                              setSavedRecords(await listOfflinePrescriptions(activeUserKey));
+                            }}
+                            className="text-[11px] font-bold text-rose-600 cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+
+                      {personalScans.slice(0, 5).map((scan) => (
+                        <button
+                          key={scan.id}
+                          type="button"
+                          onClick={() => handleLoadSaved(scan)}
+                          className="w-full flex items-center justify-between gap-2 rounded-2xl border border-blue-100 bg-[#F4F8FF] p-3 text-left hover:border-[#246BFD] transition cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-slate-900 truncate">
+                              {scan.patient_label || scan.prescription?.patient || "My Scan"}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {scan.items?.length || 0} meds · {String(scan.created_at || "").slice(0, 10) || "Recent"}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-bold text-[#246BFD] shrink-0">Open →</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="figma-card rounded-3xl p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                      <Database className="h-3.5 w-3.5 text-[#246BFD]" />
+                      {pickLang(lang, {
+                        en: `My Medicine Search History (${searchHistory.length})`,
+                        hi: `मेरी दवाई खोज इतिहास (${searchHistory.length})`,
+                        hinglish: `Meri Medicine Search History (${searchHistory.length})`,
+                      })}
+                    </p>
+                    {searchHistory.length > 0 ? (
                       <button
                         type="button"
-                        onClick={() => handleLoadSaved(rec)}
-                        className="text-left min-w-0 flex-1 cursor-pointer"
+                        onClick={handleClearSearchHistory}
+                        className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                       >
-                        <p className="text-xs font-extrabold text-slate-900 truncate">
-                          {rec.prescription?.patient || rec.recordId}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {rec.items?.length || 0} meds
-                        </p>
+                        Clear
                       </button>
+                    ) : null}
+                  </div>
+
+                  {searchHistory.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 p-4 text-center space-y-2">
+                      <p className="text-xs text-slate-500">
+                        {pickLang(lang, {
+                          en: "Medicines you search in 'Meds' tab will appear here for quick access.",
+                          hi: "आप जो दवाइयाँ 'दवाई खोजें' में खोजेंगे, वे यहाँ सेव रहेंगी।",
+                          hinglish: "Jo bhi dawai aap 'Meds' tab me search karoge, wo aapke liye yahan saved rahegi.",
+                        })}
+                      </p>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await deleteOfflinePrescription(rec.recordId);
-                          setSavedRecords(await listOfflinePrescriptions());
-                        }}
-                        className="text-[11px] font-bold text-rose-600 cursor-pointer"
+                        onClick={() => setActiveTab("catalog")}
+                        className="rounded-full bg-[#EEF4FF] px-3.5 py-1.5 text-[11px] font-extrabold text-[#246BFD] hover:bg-blue-100 cursor-pointer"
                       >
-                        Remove
+                        Search Medicines →
                       </button>
                     </div>
-                  ))}
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {searchHistory.map((item) => (
+                        <button
+                          key={`${item.id}-${item.query_text}`}
+                          type="button"
+                          onClick={() => handleJumpToSearch(item.query_text)}
+                          className="rounded-2xl border border-blue-200 bg-[#F4F8FF] px-3 py-1.5 text-left hover:border-[#246BFD] transition cursor-pointer"
+                        >
+                          <p className="text-xs font-extrabold text-slate-900">{item.query_text}</p>
+                          {item.matched_brand && item.matched_brand !== item.query_text ? (
+                            <p className="text-[10px] text-slate-500">{item.matched_brand}</p>
+                          ) : null}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ) : null}
+
+            {/* Clearly Separated Sample Demo Cases (For Practice / Exploration Only) */}
+            <div className="figma-card rounded-3xl p-4 sm:p-5 space-y-3 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                    <Sparkles className="h-3.5 w-3.5 text-[#246BFD]" />
+                    {pickLang(lang, {
+                      en: "Sample Demo Prescriptions (Practice Examples)",
+                      hi: "डेमो सैंपल पर्चे (केवल अभ्यास उदाहरण)",
+                      hinglish: "Sample Demo Prescriptions (Practice Only)",
+                    })}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {pickLang(lang, {
+                      en: "Try these sample clinical cases anytime without affecting your private saved history.",
+                      hi: "आप इन उदाहरण पर्चों को कभी भी टेस्ट कर सकते हैं — ये आपके निजी डेटा में नहीं जुड़ेंगे।",
+                      hinglish: "In sample examples par scanner test karein — ye aapki personal history me save nahi hote.",
+                    })}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {samples.map((s) => {
+                  const active = viewingDemoSample && activeSampleId === s.id && !uploadedPreviewUrl;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => handleSelectSample(s.id, "home")}
+                      className={`shrink-0 rounded-2xl border px-3.5 py-2 text-left transition cursor-pointer ${
+                        active
+                          ? "border-[#246BFD] bg-[#EEF4FF] text-[#1E4FD9] ring-1 ring-[#246BFD]"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-blue-200"
+                      }`}
+                    >
+                      <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-extrabold uppercase text-slate-600 mb-1">
+                        Demo Sample
+                      </span>
+                      <p className="text-xs font-extrabold">{s.patient}</p>
+                      <p className="text-[11px] opacity-80">{s.title}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </>
         ) : null}
       </main>

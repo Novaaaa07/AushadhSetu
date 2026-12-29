@@ -4,13 +4,17 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import {
   GoogleAuthProvider,
   RecaptchaVerifier,
+  createUserWithEmailAndPassword,
+  getAdditionalUserInfo,
   getAuth,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateProfile,
 } from "firebase/auth";
 
 const firebaseConfig = {
@@ -46,7 +50,39 @@ export async function signInWithFirebaseGoogle() {
     throw new Error("Firebase is not configured yet.");
   }
   const result = await signInWithPopup(auth, createGoogleProvider());
-  return result.user;
+  return {
+    user: result.user,
+    isNewUser: Boolean(getAdditionalUserInfo(result)?.isNewUser),
+  };
+}
+
+export async function signUpWithFirebaseEmail(name, email, password) {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase is not configured yet.");
+  }
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const cleanName = (name || "").trim();
+  if (cleanName) {
+    await updateProfile(cred.user, { displayName: cleanName });
+  }
+  return {
+    user: cred.user,
+    displayName: cleanName || cred.user.email?.split("@")[0] || "Patient User",
+    isNewUser: true,
+  };
+}
+
+export async function signInWithFirebaseEmail(email, password) {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase is not configured yet.");
+  }
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return {
+    user: cred.user,
+    isNewUser: false,
+  };
 }
 
 export async function signInWithFirebaseGoogleRedirect() {
@@ -61,7 +97,11 @@ export async function checkFirebaseRedirectResult() {
   const auth = getFirebaseAuth();
   if (!auth) return null;
   const result = await getRedirectResult(auth);
-  return result?.user || null;
+  if (!result?.user) return null;
+  return {
+    user: result.user,
+    isNewUser: Boolean(getAdditionalUserInfo(result)?.isNewUser),
+  };
 }
 
 export function createPhoneRecaptcha(containerId = "firebase-recaptcha-container") {

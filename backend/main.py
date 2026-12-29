@@ -8,9 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from drug_db import (
+    clear_user_search_history,
     fetch_all_medicines,
+    fetch_user_history,
     get_connection,
     init_db,
+    normalize_user_key,
+    record_search_history,
     search_medicines_db,
     send_demo_otp,
     update_user_language,
@@ -54,8 +58,16 @@ class MedicineInput(BaseModel):
 
 class RecheckRequest(BaseModel):
     patient_label: str = "Walk-in Patient"
+    user_key: str = "guest"
     items: List[MedicineInput]
     save_history: bool = False
+
+
+class SearchHistoryRequest(BaseModel):
+    user_key: str = "guest"
+    query_text: str
+    matched_brand: str = ""
+    source_mode: str = "catalog"
 
 
 class SendOtpRequest(BaseModel):
@@ -78,11 +90,12 @@ class UpdateLanguageRequest(BaseModel):
     language: str
 
 
-def save_scan_record(patient_label: str, source_mode: str, analysis: dict):
+def save_scan_record(patient_label: str, source_mode: str, analysis: dict, user_key: str = "guest"):
     conn = get_connection()
     conn.execute(
-        "INSERT INTO scan_history (patient_label, source_mode, extracted_json, safety_json) VALUES (?, ?, ?, ?)",
+        "INSERT INTO scan_history (user_key, patient_label, source_mode, extracted_json, safety_json) VALUES (?, ?, ?, ?, ?)",
         (
+            normalize_user_key(user_key),
             patient_label,
             source_mode,
             json.dumps(analysis["items"]),
@@ -231,6 +244,7 @@ def analyze_sample(sample_id: str):
 async def analyze_upload(
     file: UploadFile = File(...),
     patient_label: str = Form("Uploaded Prescription"),
+    user_key: str = Form("guest"),
 ):
     content = await file.read()
     if not content:
@@ -242,7 +256,7 @@ async def analyze_upload(
         mode = f"{fallback_mode}; reason={mode}"
 
     analysis = analyze_prescription(extracted)
-    save_scan_record(patient_label, mode, analysis)
+    save_scan_record(patient_label, mode, analysis, user_key=user_key)
     return {
         "mode": mode,
         "prescription": {
@@ -260,26 +274,25 @@ def recheck_safety(payload: RecheckRequest):
     raw_items = [item.model_dump() for item in payload.items]
     analysis = analyze_prescription(raw_items)
     if payload.save_history:
-        save_scan_record(payload.patient_label, "manual_verify", analysis)
+        save_scan_record(payload.patient_label, "manual_verify", analysis, user_key=payload.user_key)
     return {"mode": "verified_live", **analysis}
 
 
 @app.get("/api/history")
-def get_history():
-    conn = get_connection()
-    rows = conn.execute(
-        "SELECT id, patient_label, source_mode, safety_json, created_at FROM scan_history ORDER BY id DESC LIMIT 10"
-    ).fetchall()
-    conn.close()
-    return {
-        "history": [
-            {
-                "id": r["id"],
-                "patient_label": r["patient_label"],
-                "source_mode": r["source_mode"],
-                "safety": json.loads(r["safety_json"]),
-                "created_at": r["created_at"],
-            }
-            for r in rows
-        ]
-    }
+def get_history(user_key: str = Query("guest")):
+    data = fetch_user_history(user_key)
+    return {"history": data["scans"], "scans": data["scans"], "searches": data["searches"]}
+
+
+@app.post("/api/search-history")
+def add_search_history(payload: SearchHistoryRequest):
+    searches = record_search_history(
+        payload.user_key, payload.query_text, payload.matched_brand, payload.source_mode
+    )
+    return {"searches": searches}
+
+
+@app.delete("/api/search-history")
+def delete_search_history(user_key: str = Query("guest")):
+    clear_user_search_history(user_key)
+    return {"ok": True, "searches": []}

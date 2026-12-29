@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Activity, Database, FlaskConical, Globe, Search } from "lucide-react";
+import { Activity, BookmarkPlus, Clock, Database, FlaskConical, Globe, Search, Trash2 } from "lucide-react";
 
 import PillShapeIcon from "./PillShapeIcon";
 import { getMedField, pickLang } from "../lib/i18n";
@@ -19,8 +19,16 @@ const QUICK_SEARCH_TERMS = [
   "ORS",
 ];
 
-export default function SaltCatalogView({ catalog, lang, apiBase }) {
-  const [query, setQuery] = useState("");
+export default function SaltCatalogView({
+  catalog,
+  lang,
+  apiBase,
+  initialQuery = "",
+  recentSearches = [],
+  onRecordSearch,
+  onClearSearchHistory,
+}) {
+  const [query, setQuery] = useState(initialQuery);
   const [externalResults, setExternalResults] = useState([]);
   const [lookupSource, setLookupSource] = useState("");
   const [searchingExternal, setSearchingExternal] = useState(false);
@@ -48,11 +56,14 @@ export default function SaltCatalogView({ catalog, lang, apiBase }) {
       const res = await fetch(`${apiBase}/api/medicines/lookup?q=${encodeURIComponent(q)}`);
       if (!res.ok) throw new Error("Lookup failed");
       const data = await res.json();
+      const hits = Array.isArray(data.results) ? data.results : [];
       setLookupSource(data.source || "");
-      setExternalResults(Array.isArray(data.results) ? data.results : []);
+      setExternalResults(hits);
+      onRecordSearch?.(q, hits[0]?.brand_name || q, data.source || "openfda");
     } catch {
       setLookupSource("offline");
       setExternalResults([]);
+      onRecordSearch?.(q, q, "local");
     } finally {
       setSearchingExternal(false);
     }
@@ -107,8 +118,16 @@ export default function SaltCatalogView({ catalog, lang, apiBase }) {
                 setLookupSource("");
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && localFiltered.length === 0) {
-                  handleSearchOpenFda();
+                if (e.key === "Enter" && query.trim()) {
+                  if (localFiltered.length === 0) {
+                    handleSearchOpenFda();
+                  } else {
+                    onRecordSearch?.(
+                      query.trim(),
+                      localFiltered[0]?.brand_name || query.trim(),
+                      "catalog"
+                    );
+                  }
                 }
               }}
               placeholder={pickLang(lang, {
@@ -139,13 +158,54 @@ export default function SaltCatalogView({ catalog, lang, apiBase }) {
           </button>
         </div>
 
+        {/* Your Personal Search History */}
+        {recentSearches.length > 0 ? (
+          <div className="rounded-2xl border border-blue-100 bg-[#F4F8FF] p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#1E4FD9]">
+                <Clock className="h-3.5 w-3.5" />
+                {pickLang(lang, {
+                  en: "Your Recent Searches",
+                  hi: "आपकी पिछली खोजें",
+                  hinglish: "Aapki Recent Searches",
+                })}
+              </span>
+              {onClearSearchHistory ? (
+                <button
+                  type="button"
+                  onClick={onClearSearchHistory}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {recentSearches.map((item) => (
+                <button
+                  key={`${item.id}-${item.query_text}`}
+                  type="button"
+                  onClick={() => setQuery(item.query_text)}
+                  className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800 hover:border-[#246BFD] hover:text-[#246BFD] transition cursor-pointer"
+                >
+                  {item.query_text}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {/* Quick Search Chips */}
         <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_SEARCH_TERMS.map((term) => (
             <button
               key={term}
               type="button"
-              onClick={() => setQuery(term)}
+              onClick={() => {
+                setQuery(term);
+                onRecordSearch?.(term, term, "chip");
+              }}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
                 query.toLowerCase() === term.toLowerCase()
                   ? "border-[#246BFD] bg-[#246BFD] text-white"
@@ -192,9 +252,21 @@ export default function SaltCatalogView({ catalog, lang, apiBase }) {
                       </span>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full border border-slate-200 bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                    {med.default_meal || "PC"}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="rounded-full border border-slate-200 bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                      {med.default_meal || "PC"}
+                    </span>
+                    {onRecordSearch ? (
+                      <button
+                        type="button"
+                        onClick={() => onRecordSearch(med.brand_name, med.brand_name, "bookmark")}
+                        title="Save to search history"
+                        className="rounded-full border border-blue-200 bg-[#EEF4FF] p-1.5 text-[#246BFD] hover:bg-[#246BFD] hover:text-white transition cursor-pointer"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 {/* Highlighted Active Salt Composition */}

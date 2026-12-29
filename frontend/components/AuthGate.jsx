@@ -7,19 +7,30 @@ import {
   Globe,
   HeartPulse,
   Info,
+  KeyRound,
   Mail,
   Phone,
   ShieldCheck,
   Smartphone,
+  UserPlus,
 } from "lucide-react";
 
 import {
   checkFirebaseRedirectResult,
   isFirebaseConfigured,
   sendFirebasePhoneOtp,
+  signInWithFirebaseEmail,
   signInWithFirebaseGoogle,
   signInWithFirebaseGoogleRedirect,
+  signUpWithFirebaseEmail,
 } from "../lib/firebaseClient";
+import {
+  loadUserLangPref,
+  normalizeUserKey,
+  saveUserLangPref,
+} from "../lib/userStorage";
+
+export { saveUserLangPref };
 
 const LANGUAGE_CHOICES = [
   {
@@ -47,22 +58,30 @@ function getLoopbackUrl() {
     ? window.location.href.replace("127.0.0.1", "localhost")
     : "";
 }
-function loadSavedLang(userKey) {
-  if (typeof window === "undefined" || !userKey) return "";
-  try {
-    return window.localStorage.getItem(`aushadhsetu_lang_${userKey}`) || "";
-  } catch {
-    return "";
-  }
-}
 
-export function saveUserLangPref(userKey, language) {
-  if (typeof window === "undefined" || !userKey || !language) return;
-  try {
-    window.localStorage.setItem(`aushadhsetu_lang_${userKey}`, language);
-  } catch {
-    // Ignore storage quota issues
-  }
+function mapFirebaseAuthError(err) {
+  const code = err?.code || "";
+  const map = {
+    "auth/email-already-in-use":
+      "This Gmail is already registered. Switch to 'Sign In' to load your saved history.",
+    "auth/invalid-credential":
+      "Incorrect Gmail or password, or account not found yet — try 'Sign Up'.",
+    "auth/wrong-password": "Incorrect password. Please try again.",
+    "auth/user-not-found": "No account found with this Gmail. Switch to 'Sign Up' to create one.",
+    "auth/weak-password": "Password must be at least 6 characters long.",
+    "auth/invalid-email": "Please enter a valid Gmail / email address.",
+    "auth/unauthorized-domain":
+      "Firebase blocks 127.0.0.1 by default. Please open http://localhost:3000 or add this domain in Firebase Authorised Domains.",
+    "auth/popup-closed-by-user":
+      "Google sign-in popup was closed. Try again or use full-page redirect below.",
+    "auth/billing-not-enabled":
+      "Firebase Phone SMS needs a Blaze plan or a configured Test Phone Number in Firebase Console.",
+    "auth/too-many-requests":
+      "Too many attempts right now. Please wait a bit or use Google / Gmail login.",
+    "auth/quota-exceeded":
+      "Daily free Firebase SMS quota (10/day) reached. Use Google or Gmail + Password.",
+  };
+  return map[code] || err?.message || "Authentication failed. Please try again.";
 }
 
 export default function AuthGate({
@@ -73,51 +92,72 @@ export default function AuthGate({
   onCancelToGuest,
 }) {
   const [step, setStep] = useState(initialStep);
-  const [method, setMethod] = useState("google"); // google | otp
-  const [gmail, setGmail] = useState("priyanshushukla@gmail.com");
-  const [fullName, setFullName] = useState("Priyanshu Shukla");
+  const [authMode, setAuthMode] = useState("signin"); // signin | signup
+  const [method, setMethod] = useState("google"); // google | email | otp
+
+  const [fullName, setFullName] = useState("");
+  const [gmail, setGmail] = useState("");
+  const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [demoOtpBanner, setDemoOtpBanner] = useState("");
   const [firebaseConfirmResult, setFirebaseConfirmResult] = useState(null);
   const [otpInput, setOtpInput] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [redirectInfo, setRedirectInfo] = useState("");
   const [signedUser, setSignedUser] = useState(pendingUser);
   const [chosenLang, setChosenLang] = useState(pendingUser?.language || "en");
-  const [redirectInfo, setRedirectInfo] = useState("");
+
   const loopbackUrl = useSyncExternalStore(noopSubscribe, getLoopbackUrl, () => "");
   const onAuthCompleteRef = useRef(onAuthComplete);
   onAuthCompleteRef.current = onAuthComplete;
+
+  const finalizeSignedInUser = (u) => {
+    const ukey = normalizeUserKey(u);
+    const savedLang = u.language || loadUserLangPref(ukey);
+    const isFreshUser = Boolean(u.isNewUser) || !savedLang;
+    const enriched = { ...u, userKey: ukey, language: isFreshUser && u.isNewUser ? "" : savedLang };
+    setSignedUser(enriched);
+    if (!isFreshUser && savedLang) {
+      onAuthCompleteRef.current(enriched);
+    } else {
+      setStep("language");
+    }
+  };
 
   useEffect(() => {
     if (typeof window === "undefined" || !isFirebaseConfigured) return;
 
     let active = true;
     checkFirebaseRedirectResult()
-      .then((fbUser) => {
-        if (!active || !fbUser) return;
-        const prefKey = fbUser.uid || fbUser.email || fbUser.phoneNumber;
-        const savedLang = loadSavedLang(prefKey);
+      .then((res) => {
+        if (!active || !res?.user) return;
+        const fbUser = res.user;
+        const ukey = normalizeUserKey({ uid: fbUser.uid, email: fbUser.email, phone: fbUser.phoneNumber });
+        const savedLang = res.isNewUser ? "" : loadUserLangPref(ukey);
         const enriched = {
           uid: fbUser.uid,
+          userKey: ukey,
           name: fbUser.displayName || fbUser.email?.split("@")[0] || "Google User",
           email: fbUser.email || "",
           phone: fbUser.phoneNumber || "",
           photoURL: fbUser.photoURL || "",
           provider: "firebase_google",
+          isNewUser: res.isNewUser,
           language: savedLang,
         };
         setSignedUser(enriched);
-        if (savedLang) {
+        if (savedLang && !res.isNewUser) {
           onAuthCompleteRef.current(enriched);
         } else {
           setStep("language");
         }
       })
       .catch((err) => {
-        if (active && err?.message) {
-          setErrorMsg(err.message);
+        if (active && err) {
+          setErrorMsg(mapFirebaseAuthError(err));
         }
       });
 
@@ -125,18 +165,6 @@ export default function AuthGate({
       active = false;
     };
   }, []);
-
-  const finalizeSignedInUser = (u) => {
-    const prefKey = u.uid || u.email || u.phone;
-    const savedLang = u.language || loadSavedLang(prefKey);
-    const enriched = { ...u, language: savedLang };
-    setSignedUser(enriched);
-    if (savedLang) {
-      onAuthComplete(enriched);
-    } else {
-      setStep("language");
-    }
-  };
 
   const handleFirebaseGoogleRedirect = async () => {
     setErrorMsg("");
@@ -146,22 +174,17 @@ export default function AuthGate({
       await signInWithFirebaseGoogleRedirect();
     } catch (err) {
       setRedirectInfo("");
-      setErrorMsg(
-        err?.code === "auth/unauthorized-domain"
-          ? "This URL is not in Firebase Authorised Domains. Open http://localhost:3000 instead."
-          : err?.message || "Google redirect sign-in failed."
-      );
+      setErrorMsg(mapFirebaseAuthError(err));
       setLoading(false);
     }
   };
 
-  // Real Google OAuth Popup when Firebase configured (with Redirect fallback when popups are blocked)
   const handleFirebaseGooglePopup = async () => {
     setErrorMsg("");
     setRedirectInfo("");
     setLoading(true);
     try {
-      const fbUser = await signInWithFirebaseGoogle();
+      const { user: fbUser, isNewUser } = await signInWithFirebaseGoogle();
       finalizeSignedInUser({
         uid: fbUser.uid,
         name: fbUser.displayName || fbUser.email?.split("@")[0] || "Google User",
@@ -169,6 +192,7 @@ export default function AuthGate({
         phone: fbUser.phoneNumber || "",
         photoURL: fbUser.photoURL || "",
         provider: "firebase_google",
+        isNewUser,
         language: "",
       });
     } catch (err) {
@@ -182,51 +206,100 @@ export default function AuthGate({
           return;
         } catch (redirErr) {
           setRedirectInfo("");
-          setErrorMsg(redirErr?.message || "Google sign-in redirect failed.");
+          setErrorMsg(mapFirebaseAuthError(redirErr));
         }
-      } else if (err?.code === "auth/unauthorized-domain") {
-        setErrorMsg(
-          "Firebase blocks 127.0.0.1 by default. Please open http://localhost:3000 or add this domain in Firebase Authorised Domains."
-        );
-      } else if (err?.code === "auth/popup-closed-by-user") {
-        setErrorMsg("Google sign-in popup was closed. Try again or use full-page redirect below.");
       } else {
-        setErrorMsg(err?.message || "Google sign-in failed. Check Firebase Authorised Domains.");
+        setErrorMsg(mapFirebaseAuthError(err));
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDemoGoogleSignIn = async (e) => {
+  const handleEmailPasswordSubmit = async (e) => {
     e.preventDefault();
-    if (isFirebaseConfigured) {
-      await handleFirebaseGooglePopup();
-      return;
-    }
-
     setErrorMsg("");
-    if (!gmail.includes("@")) {
+    const cleanEmail = gmail.trim().toLowerCase();
+    if (!cleanEmail.includes("@")) {
       setErrorMsg("Please enter a valid Gmail / email address.");
       return;
     }
+
+    if (isFirebaseConfigured) {
+      if (password.length < 6) {
+        setErrorMsg("Please enter a password (minimum 6 characters).");
+        return;
+      }
+      if (authMode === "signup" && !fullName.trim()) {
+        setErrorMsg("Please enter your Full Name to create your account.");
+        return;
+      }
+
+      setLoading(true);
+      try {
+        if (authMode === "signup") {
+          const { user: fbUser, displayName } = await signUpWithFirebaseEmail(
+            fullName,
+            cleanEmail,
+            password
+          );
+          finalizeSignedInUser({
+            uid: fbUser.uid,
+            name: displayName,
+            email: fbUser.email || cleanEmail,
+            phone: "",
+            provider: "firebase_email",
+            isNewUser: true,
+            language: "",
+          });
+        } else {
+          const { user: fbUser } = await signInWithFirebaseEmail(cleanEmail, password);
+          finalizeSignedInUser({
+            uid: fbUser.uid,
+            name: fbUser.displayName || cleanEmail.split("@")[0],
+            email: fbUser.email || cleanEmail,
+            phone: "",
+            provider: "firebase_email",
+            isNewUser: false,
+            language: "",
+          });
+        }
+      } catch (err) {
+        setErrorMsg(mapFirebaseAuthError(err));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Demo backend fallback when Firebase env keys are not present
     setLoading(true);
     try {
+      const existingLang = loadUserLangPref(cleanEmail);
+      if (authMode === "signup" && existingLang) {
+        setErrorMsg("This Gmail already exists on this device. Switch to 'Sign In' tab.");
+        setLoading(false);
+        return;
+      }
       const res = await fetch(`${apiBase}/api/auth/google`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: gmail.trim(), name: fullName.trim() }),
+        body: JSON.stringify({
+          email: cleanEmail,
+          name: fullName.trim() || cleanEmail.split("@")[0],
+        }),
       });
-      if (!res.ok) throw new Error("Google sign-in failed");
+      if (!res.ok) throw new Error("Sign in failed");
       const data = await res.json();
-      finalizeSignedInUser(data.user);
+      finalizeSignedInUser({ ...data.user, isNewUser: authMode === "signup" });
     } catch {
       finalizeSignedInUser({
         id: Date.now(),
-        name: fullName.trim() || gmail.split("@")[0],
-        email: gmail.trim().toLowerCase(),
+        name: fullName.trim() || cleanEmail.split("@")[0],
+        email: cleanEmail,
         phone: "",
-        provider: "google_demo",
+        provider: "email_demo",
+        isNewUser: authMode === "signup",
         language: "",
       });
     } finally {
@@ -250,24 +323,13 @@ export default function AuthGate({
         setOtpSent(true);
         setDemoOtpBanner("");
       } catch (err) {
-        const msgByCode = {
-          "auth/billing-not-enabled":
-            "Firebase Phone SMS needs a Blaze plan or a configured Test Phone Number in Firebase Console.",
-          "auth/unauthorized-domain":
-            "Open http://localhost:3000 so Firebase Authorised Domains allows reCAPTCHA.",
-          "auth/too-many-requests":
-            "Too many OTP attempts from this device/number. Wait a little while or use Google Sign-In.",
-          "auth/quota-exceeded":
-            "Daily free Firebase SMS quota (10/day) reached. Use Google Sign-In or add a Test Phone Number.",
-        };
-        setErrorMsg(msgByCode[err?.code] || err?.message || "Could not send Firebase OTP.");
+        setErrorMsg(mapFirebaseAuthError(err));
       } finally {
         setLoading(false);
       }
       return;
     }
 
-    // Local Demo OTP mode before Firebase keys are configured
     try {
       const res = await fetch(`${apiBase}/api/auth/send-otp`, {
         method: "POST",
@@ -308,6 +370,7 @@ export default function AuthGate({
           email: fbUser.email || "",
           phone: fbUser.phoneNumber || `+91${phone.replace(/\D/g, "").slice(-10)}`,
           provider: "firebase_phone",
+          isNewUser: authMode === "signup",
           language: "",
         });
       } catch {
@@ -332,7 +395,7 @@ export default function AuthGate({
       }
       if (!res.ok) throw new Error("Verify error");
       const data = await res.json();
-      finalizeSignedInUser(data.user);
+      finalizeSignedInUser({ ...data.user, isNewUser: authMode === "signup" });
     } catch {
       if (demoOtpBanner && otpInput.trim() !== demoOtpBanner) {
         setErrorMsg("Incorrect OTP code.");
@@ -345,6 +408,7 @@ export default function AuthGate({
         email: "",
         phone: digits,
         provider: "mobile_otp_demo",
+        isNewUser: authMode === "signup",
         language: "",
       });
     } finally {
@@ -353,29 +417,30 @@ export default function AuthGate({
   };
 
   const handleFinishLanguage = async () => {
-    const finalUser = { ...(signedUser || { id: 1, name: "Patient User" }), language: chosenLang };
-    const prefKey = finalUser.uid || finalUser.email || finalUser.phone;
-    saveUserLangPref(prefKey, chosenLang);
+    const baseUser = signedUser || { id: 1, name: "Patient User" };
+    const ukey = normalizeUserKey(baseUser);
+    const finalUser = { ...baseUser, userKey: ukey, language: chosenLang };
+    saveUserLangPref(ukey, chosenLang);
     try {
-      if (signedUser?.id && typeof signedUser.id === "number" && signedUser.id < 1000000) {
+      if (baseUser?.id && typeof baseUser.id === "number" && baseUser.id < 1000000) {
         await fetch(`${apiBase}/api/auth/language`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: signedUser.id, language: chosenLang }),
+          body: JSON.stringify({ user_id: baseUser.id, language: chosenLang }),
         });
       }
     } catch {
       // Offline resilient
     }
-    onAuthComplete(finalUser);
+    onAuthCompleteRef.current(finalUser);
   };
 
   return (
     <div className="min-h-screen bg-[#F7F9FC] flex flex-col justify-center items-center p-4 sm:p-6">
       <div id="firebase-recaptcha-container" />
-      <div className="w-full max-w-[440px] rounded-[28px] overflow-hidden bg-white border border-[#E6ECF5] shadow-[0_20px_50px_-12px_rgba(36,107,253,0.18)]">
-        {/* Figma Remio Top Blue Hero Header */}
-        <div className="bg-gradient-to-br from-[#246BFD] via-[#2F75FF] to-[#1D54D4] px-6 pt-8 pb-7 text-white relative">
+      <div className="w-full max-w-[460px] rounded-[28px] overflow-hidden bg-white border border-[#E6ECF5] shadow-[0_20px_50px_-12px_rgba(36,107,253,0.18)]">
+        {/* Top Blue Hero Header */}
+        <div className="bg-gradient-to-br from-[#246BFD] via-[#2F75FF] to-[#1D54D4] px-6 pt-7 pb-6 text-white relative">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md">
@@ -395,13 +460,19 @@ export default function AuthGate({
             </span>
           </div>
 
-          <h1 className="mt-5 text-2xl font-extrabold tracking-tight">
-            {step === "login" ? "Sign in to your Pill Folio" : "Choose App Language"}
+          <h1 className="mt-4 text-2xl font-extrabold tracking-tight">
+            {step === "login"
+              ? authMode === "signup"
+                ? "Create Your Account"
+                : "Sign In to AushadhSetu"
+              : "Choose App Language"}
           </h1>
           <p className="mt-1 text-xs text-blue-100 leading-relaxed">
             {step === "login"
-              ? "Scan prescriptions, check salt composition overlaps & look up 176+ medicines."
-              : "Pick your preferred language once — you can change it later inside Settings."}
+              ? authMode === "signup"
+                ? "Start fresh with your own private prescriptions & searched medicines history."
+                : "Welcome back! Sign in to view your saved prescriptions & recent medicine searches."
+              : `Welcome${signedUser?.name ? `, ${signedUser.name.split(" ")[0]}` : ""}! Pick your preferred language once — change anytime in Settings.`}
           </p>
         </div>
 
@@ -409,38 +480,86 @@ export default function AuthGate({
         <div className="p-6 space-y-4">
           {step === "login" ? (
             <>
-              {/* Live Firebase Mode vs Setup Pending Banner */}
+              {/* Sign In vs Sign Up Switcher */}
+              <div className="grid grid-cols-2 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("signin");
+                    setErrorMsg("");
+                  }}
+                  className={`rounded-xl py-2 text-xs font-extrabold transition cursor-pointer ${
+                    authMode === "signin"
+                      ? "bg-[#246BFD] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Sign In (Returning)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("signup");
+                    setErrorMsg("");
+                  }}
+                  className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-extrabold transition cursor-pointer ${
+                    authMode === "signup"
+                      ? "bg-[#246BFD] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Sign Up (New User)
+                </button>
+              </div>
+
+              {/* Auth Status Strip */}
               <div
-                className={`flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 text-[11px] font-semibold ${
+                className={`flex items-start gap-2 rounded-2xl border px-3.5 py-2 text-[11px] font-semibold ${
                   isFirebaseConfigured
                     ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                     : "border-amber-200 bg-amber-50/80 text-amber-950"
                 }`}
               >
-                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span>
                   {isFirebaseConfigured
-                    ? "Firebase Auth Live — Real Google Sign-In Popup & Phone OTP enabled."
-                    : "Demo Auth Active — Add your Firebase Web keys to frontend/.env.local to activate real Google OAuth."}
+                    ? "Firebase Auth Live — Google, Gmail+Password & Mobile OTP enabled."
+                    : "Local Auth Mode — Create or open an isolated local account."}
                 </span>
               </div>
 
-              {/* Auth Mode Toggle Pills */}
-              <div className="grid grid-cols-2 rounded-2xl bg-[#F1F5F9] p-1">
+              {/* Auth Method Tabs */}
+              <div className="grid grid-cols-3 rounded-2xl bg-[#F1F5F9] p-1 gap-1">
                 <button
                   type="button"
                   onClick={() => {
                     setMethod("google");
                     setErrorMsg("");
                   }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition cursor-pointer ${
                     method === "google"
                       ? "bg-white text-[#246BFD] shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Mail className="h-3.5 w-3.5" />
-                  Google / Gmail
+                  Google
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMethod("email");
+                    setErrorMsg("");
+                  }}
+                  className={`flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition cursor-pointer ${
+                    method === "email"
+                      ? "bg-white text-[#246BFD] shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Gmail + Pass
                 </button>
                 <button
                   type="button"
@@ -448,14 +567,14 @@ export default function AuthGate({
                     setMethod("otp");
                     setErrorMsg("");
                   }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition cursor-pointer ${
+                  className={`flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-bold transition cursor-pointer ${
                     method === "otp"
                       ? "bg-white text-[#246BFD] shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   <Smartphone className="h-3.5 w-3.5" />
-                  Mobile + OTP
+                  Mobile OTP
                 </button>
               </div>
 
@@ -475,8 +594,20 @@ export default function AuthGate({
               ) : null}
 
               {errorMsg ? (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
-                  {errorMsg}
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 space-y-1">
+                  <p>{errorMsg}</p>
+                  {errorMsg.includes("Switch to 'Sign In'") ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode("signin");
+                        setErrorMsg("");
+                      }}
+                      className="font-extrabold text-[#246BFD] hover:underline cursor-pointer"
+                    >
+                      Switch to Sign In tab →
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -492,8 +623,19 @@ export default function AuthGate({
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-extrabold text-[#246BFD]">
                         G
                       </span>
-                      <span>{loading ? "Signing in..." : "Continue with Google"}</span>
+                      <span>
+                        {loading
+                          ? "Connecting Google..."
+                          : authMode === "signup"
+                          ? "Sign Up with Google Account"
+                          : "Continue with Google"}
+                      </span>
                     </button>
+                    <p className="text-[11px] text-center text-slate-500">
+                      {authMode === "signup"
+                        ? "New Gmail opens a clean, empty personal workspace."
+                        : "Returning Gmail restores your saved prescriptions & searches."}
+                    </p>
                     <button
                       type="button"
                       onClick={handleFirebaseGoogleRedirect}
@@ -504,7 +646,22 @@ export default function AuthGate({
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={handleDemoGoogleSignIn} className="space-y-3.5">
+                  <div className="rounded-2xl border border-slate-200 bg-[#F8FAFC] p-4 text-center space-y-2">
+                    <p className="text-xs text-slate-600">
+                      Use <strong>Gmail + Pass</strong> tab beside this for instant per-user accounts in local mode.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setMethod("email")}
+                      className="rounded-full bg-[#246BFD] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      Go to Gmail + Pass →
+                    </button>
+                  </div>
+                )
+              ) : method === "email" ? (
+                <form onSubmit={handleEmailPasswordSubmit} className="space-y-3">
+                  {authMode === "signup" ? (
                     <div>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
                         Full Name
@@ -513,50 +670,81 @@ export default function AuthGate({
                         type="text"
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Priyanshu Shukla"
-                        className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#246BFD] focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Gmail Address
-                      </label>
-                      <input
-                        type="email"
-                        value={gmail}
-                        onChange={(e) => setGmail(e.target.value)}
-                        placeholder="yourname@gmail.com"
+                        placeholder="e.g. Priyanshu Shukla"
                         required
                         className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#246BFD] focus:bg-white focus:outline-none"
                       />
                     </div>
+                  ) : null}
 
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full flex items-center justify-center gap-2.5 rounded-full bg-[#246BFD] px-5 py-3.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 hover:bg-[#1B55DB] disabled:opacity-60 transition cursor-pointer"
-                    >
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-extrabold text-[#246BFD]">
-                        G
-                      </span>
-                      <span>{loading ? "Signing in..." : "Continue with Google (Demo)"}</span>
-                    </button>
-                  </form>
-                )
-              ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-3.5">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                      Your Name (Optional)
+                      Gmail Address
                     </label>
                     <input
-                      type="text"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Ayush Shukla"
+                      type="email"
+                      value={gmail}
+                      onChange={(e) => setGmail(e.target.value)}
+                      placeholder="yourname@gmail.com"
+                      required
                       className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#246BFD] focus:bg-white focus:outline-none"
                     />
                   </div>
+
+                  {isFirebaseConfigured ? (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Password
+                      </label>
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={
+                          authMode === "signup"
+                            ? "Create password (min 6 characters)"
+                            : "Enter your password"
+                        }
+                        minLength={6}
+                        required
+                        className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#246BFD] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex items-center justify-center gap-2 rounded-full bg-[#246BFD] px-5 py-3.5 text-sm font-bold text-white shadow-md shadow-blue-600/20 hover:bg-[#1B55DB] disabled:opacity-60 transition cursor-pointer"
+                  >
+                    <Mail className="h-4 w-4" />
+                    <span>
+                      {loading
+                        ? authMode === "signup"
+                          ? "Creating Account..."
+                          : "Signing In..."
+                        : authMode === "signup"
+                        ? "Create Free Account"
+                        : "Sign In with Gmail"}
+                    </span>
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyOtp} className="space-y-3">
+                  {authMode === "signup" ? (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Your Name
+                      </label>
+                      <input
+                        type="text"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Ayush Shukla"
+                        className="w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#246BFD] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  ) : null}
 
                   <div>
                     <label className="block text-[11px] font-bold text-slate-600 mb-1">
@@ -570,7 +758,7 @@ export default function AuthGate({
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="9305639073"
+                        placeholder="10-digit mobile number"
                         maxLength={10}
                         className="flex-1 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#246BFD] focus:bg-white focus:outline-none"
                       />
@@ -638,7 +826,7 @@ export default function AuthGate({
               <div className="pt-1 flex items-center justify-between border-t border-slate-100 text-[11px] text-slate-500">
                 <span className="inline-flex items-center gap-1 font-medium">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                  Privacy-first local & Firebase Auth
+                  Isolated per-user history & privacy
                 </span>
                 {onCancelToGuest ? (
                   <button
@@ -646,7 +834,7 @@ export default function AuthGate({
                     onClick={onCancelToGuest}
                     className="font-bold text-[#246BFD] hover:underline cursor-pointer"
                   >
-                    Preview Mode →
+                    Try Demo Preview →
                   </button>
                 ) : null}
               </div>

@@ -37,14 +37,17 @@ export async function savePrescriptionOffline(record) {
   }
 }
 
-export async function listOfflinePrescriptions() {
+export async function listOfflinePrescriptions(userKey = "guest") {
+  const normalized = String(userKey || "guest").trim().toLowerCase() || "guest";
   try {
     const db = await openDb();
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
-        const list = Array.isArray(req.result) ? req.result : [];
+        const list = (Array.isArray(req.result) ? req.result : []).filter(
+          (rec) => String(rec.userKey || "guest").trim().toLowerCase() === normalized
+        );
         list.sort((a, b) => String(b.savedAt || "").localeCompare(String(a.savedAt || "")));
         resolve(list);
       };

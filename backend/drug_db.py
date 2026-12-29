@@ -123,6 +123,12 @@ def _ensure_medicine_columns(cur):
             cur.execute(f"ALTER TABLE medicines ADD COLUMN {col} TEXT DEFAULT ''")
 
 
+def _ensure_scan_history_columns(cur):
+    cols = {r[1] for r in cur.execute("PRAGMA table_info(scan_history)").fetchall()}
+    if "user_key" not in cols:
+        cur.execute("ALTER TABLE scan_history ADD COLUMN user_key TEXT DEFAULT 'guest'")
+
+
 def init_db():
     conn = get_connection()
     cur = conn.cursor()
@@ -168,10 +174,25 @@ def init_db():
         """
         CREATE TABLE IF NOT EXISTS scan_history (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_key TEXT DEFAULT 'guest',
             patient_label TEXT NOT NULL,
             source_mode TEXT NOT NULL,
             extracted_json TEXT NOT NULL,
             safety_json TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    _ensure_scan_history_columns(cur)
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS search_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_key TEXT NOT NULL,
+            query_text TEXT NOT NULL,
+            matched_brand TEXT DEFAULT '',
+            source_mode TEXT DEFAULT 'catalog',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
         """
@@ -399,6 +420,87 @@ def update_user_language(user_id: int, language: str):
     user = _user_dict(row)
     conn.close()
     return user
+
+
+def normalize_user_key(user_key: str) -> str:
+    clean = (user_key or "").strip().lower()
+    return clean if clean else "guest"
+
+
+def record_search_history(user_key: str, query_text: str, matched_brand: str = "", source_mode: str = "catalog"):
+    ukey = normalize_user_key(user_key)
+    term = (query_text or "").strip()
+    if not term:
+        return []
+    conn = get_connection()
+    conn.execute(
+        "DELETE FROM search_history WHERE user_key = ? AND LOWER(query_text) = ?",
+        (ukey, term.lower()),
+    )
+    conn.execute(
+        """
+        INSERT INTO search_history (user_key, query_text, matched_brand, source_mode)
+        VALUES (?, ?, ?, ?)
+        """,
+        (ukey, term, (matched_brand or "").strip(), source_mode or "catalog"),
+    )
+    conn.commit()
+    rows = conn.execute(
+        "SELECT id, query_text, matched_brand, source_mode, created_at FROM search_history WHERE user_key = ? ORDER BY id DESC LIMIT 15",
+        (ukey,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def clear_user_search_history(user_key: str):
+    ukey = normalize_user_key(user_key)
+    conn = get_connection()
+    conn.execute("DELETE FROM search_history WHERE user_key = ?", (ukey,))
+    conn.commit()
+    conn.close()
+
+
+def fetch_user_history(user_key: str, limit: int = 12):
+    ukey = normalize_user_key(user_key)
+    conn = get_connection()
+    scan_rows = conn.execute(
+        """
+        SELECT id, user_key, patient_label, source_mode, extracted_json, safety_json, created_at
+        FROM scan_history
+        WHERE LOWER(COALESCE(user_key, 'guest')) = ?
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (ukey, limit),
+    ).fetchall()
+    search_rows = conn.execute(
+        """
+        SELECT id, query_text, matched_brand, source_mode, created_at
+        FROM search_history
+        WHERE user_key = ?
+        ORDER BY id DESC
+        LIMIT ?
+        """,
+        (ukey, limit),
+    ).fetchall()
+    conn.close()
+
+    scans = []
+    for r in scan_rows:
+        scans.append(
+            {
+                "id": r["id"],
+                "user_key": r["user_key"],
+                "patient_label": r["patient_label"],
+                "source_mode": r["source_mode"],
+                "items": json.loads(r["extracted_json"]),
+                "safety": json.loads(r["safety_json"]),
+                "created_at": r["created_at"],
+            }
+        )
+
+    return {"scans": scans, "searches": [dict(r) for r in search_rows]}
 
 
 if __name__ == "__main__":
