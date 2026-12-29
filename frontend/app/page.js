@@ -553,9 +553,9 @@ export default function HomePage() {
       />
 
       {/* Dribbble Studio App Shell Container */}
-      <div className="print-clean-shell mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-[1440px] flex-col lg:flex-row overflow-hidden bg-[#F7FAF9]/95 lg:rounded-[30px] border border-white/90 shadow-[0_24px_65px_-16px_rgba(15,23,42,0.10)]">
+      <div className="print-clean-shell mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-[1440px] flex-col lg:flex-row overflow-clip bg-[#F7FAF9]/95 lg:rounded-[30px] border border-white/90 shadow-[0_24px_65px_-16px_rgba(15,23,42,0.10)]">
         {/* Persistent Desktop Left Navigation Rail */}
-        <aside className="hidden lg:flex w-[268px] shrink-0 flex-col justify-between border-r border-slate-200/75 bg-white p-4 print:hidden">
+        <aside className="hidden lg:flex lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] w-[268px] shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/75 bg-white p-4 print:hidden">
           <div className="space-y-4">
             {/* Brand Lockup */}
             <div className="flex items-center gap-3 px-1">
