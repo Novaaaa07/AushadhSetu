@@ -1,16 +1,22 @@
-import { Plus_Jakarta_Sans, JetBrains_Mono, Caveat, Nunito } from "next/font/google";
+import { DM_Sans, Fraunces, JetBrains_Mono, Caveat } from "next/font/google";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  variable: "--font-jakarta-sans",
+const dmSans = DM_Sans({
+  variable: "--font-sans",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700"],
+});
+
+const fraunces = Fraunces({
+  variable: "--font-serif",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
+  variable: "--font-mono",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const caveat = Caveat({
@@ -19,14 +25,8 @@ const caveat = Caveat({
   weight: ["500", "700"],
 });
 
-const nunito = Nunito({
-  variable: "--font-nunito",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-});
-
 export const metadata = {
-  title: "AushadhiScan — Prescription Safety & Vernacular Pill Schedule",
+  title: "AushadhiScan — Clinical Prescription Audit & Pill Folio",
   description:
     "Offline-first Indian prescription safety auditor with duplicate active-salt detection, handwriting verification, and bilingual voice pill schedule.",
   manifest: "/manifest.json",
@@ -37,16 +37,16 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: "#0F766E",
+  themeColor: "#161615",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} ${caveat.variable} ${nunito.variable} h-full antialiased`}
+      className={`${dmSans.variable} ${fraunces.variable} ${jetbrainsMono.variable} ${caveat.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#FBFBF8] text-[#0F172A] selection:bg-teal-100 selection:text-teal-900">
+      <body className="min-h-full flex flex-col bg-[#F4F1EA] text-[#161615] selection:bg-[#E13B22] selection:text-white">
         {children}
       </body>
     </html>

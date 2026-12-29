@@ -4,19 +4,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   BookmarkCheck,
-  CalendarClock,
-  Database,
   FileWarning,
-  HeartPulse,
-  Languages,
-  LayoutDashboard,
   ScanLine,
-  ShieldCheck,
-  Sparkles,
   Trash2,
-  Upload,
-  Wifi,
-  WifiOff,
 } from "lucide-react";
 
 import BentoKpiStrip from "../components/BentoKpiStrip";
@@ -77,7 +67,6 @@ export default function HomePage() {
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [rechecking, setRechecking] = useState(false);
-  const [dragActive, setDragActive] = useState(false);
 
   const [takenMap, setTakenMap] = useState({});
   const [speakingId, setSpeakingId] = useState(null);
@@ -87,11 +76,11 @@ export default function HomePage() {
   const fileInputRef = useRef(null);
   const previewUrlRef = useRef(null);
 
-  const showToast = (msg, tone = "teal") => {
+  const showToast = (msg, tone = "ink") => {
     setToast({ msg, tone });
     setTimeout(() => {
       setToast((prev) => (prev?.msg === msg ? null : prev));
-    }, 3600);
+    }, 3800);
   };
 
   useEffect(() => {
@@ -120,7 +109,7 @@ export default function HomePage() {
 
         if (cancelled) return;
         setBackendOnline(true);
-        setMedicinesIndexed(Number(healthData.medicines_indexed || 31));
+        setMedicinesIndexed(Number(healthData.medicines_indexed || 38));
         setEngineMode("fastapi_live");
 
         if (samplesRes.ok) {
@@ -260,7 +249,10 @@ export default function HomePage() {
       setBackendOnline(true);
       setEngineMode(data.mode || "fastapi_live");
       applyBundle(data);
-      const isFallbackDemo = String(data.mode || "").includes("no_api_key") || String(data.mode || "").includes("offline");
+
+      const isFallbackDemo =
+        String(data.mode || "").includes("no_api_key") ||
+        String(data.mode || "").includes("offline");
       showToast(
         isFallbackDemo
           ? lang === "hi"
@@ -269,7 +261,7 @@ export default function HomePage() {
           : lang === "hi"
           ? "Parcha scan ho gaya! Kripya highlight ki gayi dawaiyan check karein."
           : "Prescription analyzed! Verify any amber highlighted lines below.",
-        isFallbackDemo ? "amber" : "teal"
+        isFallbackDemo ? "amber" : "ink"
       );
     } catch {
       const baseSample = FALLBACK_SAMPLES[0];
@@ -289,7 +281,7 @@ export default function HomePage() {
       });
       showToast(
         lang === "hi"
-          ? "Offline mode me photo load ho gayi. Aap dawaiyan edit karke check kar sakte hain."
+          ? "Offline mode me photo load ho gayi — aap dawaiyan edit karke check kar sakte hain."
           : "Photo loaded in Offline PWA mode — edit items on the right to run safety checks.",
         "amber"
       );
@@ -331,7 +323,7 @@ export default function HomePage() {
       setSummary(data.summary || {});
       showToast(
         lang === "hi" ? "Suraksha jaanch update ho gayi." : "Safety audit updated with latest changes.",
-        "teal"
+        "ink"
       );
     } catch {
       const analyzed = runClientSafetyAnalysis(customItems);
@@ -343,7 +335,7 @@ export default function HomePage() {
       setSummary(analyzed.summary);
       showToast(
         lang === "hi" ? "Offline safety engine se re-check complete." : "Re-checked using offline safety engine.",
-        "teal"
+        "ink"
       );
     } finally {
       setRechecking(false);
@@ -486,7 +478,7 @@ export default function HomePage() {
         lang === "hi"
           ? "Parcha phone/browser me offline save ho gaya!"
           : "Prescription saved offline in device IndexedDB!",
-        "teal"
+        "ink"
       );
     } else {
       showToast("Could not access IndexedDB storage in this browser.", "amber");
@@ -507,7 +499,7 @@ export default function HomePage() {
     stopAudio();
     showToast(
       lang === "hi" ? "Saved parcha load ho gaya." : "Loaded offline saved prescription.",
-      "teal"
+      "ink"
     );
   };
 
@@ -518,41 +510,15 @@ export default function HomePage() {
   };
 
   const navItems = [
-    {
-      id: "audit",
-      labelEn: "Audit Workspace",
-      labelHi: "Parcha Audit",
-      icon: LayoutDashboard,
-    },
-    {
-      id: "scan",
-      labelEn: "Smart Scan Rx",
-      labelHi: "Smart Scan Parcha",
-      icon: ScanLine,
-    },
-    {
-      id: "schedule",
-      labelEn: "Daily Pill Flow",
-      labelHi: "Dawai Schedule",
-      icon: CalendarClock,
-    },
-    {
-      id: "catalog",
-      labelEn: `Salt Safety DB (${catalog.length})`,
-      labelHi: `Salt Database (${catalog.length})`,
-      icon: Database,
-    },
-    {
-      id: "vault",
-      labelEn: `Offline Vault (${savedRecords.length})`,
-      labelHi: `Offline Saved (${savedRecords.length})`,
-      icon: Archive,
-    },
+    { id: "audit", num: "01", en: "Audit Folio", hi: "Parcha Audit" },
+    { id: "scan", num: "02", en: "Smart Scan", hi: "Smart Scan" },
+    { id: "schedule", num: "03", en: "Pill Schedule", hi: "Dawai Schedule" },
+    { id: "catalog", num: "04", en: `Salt Index (${catalog.length})`, hi: `Salt DB (${catalog.length})` },
+    { id: "vault", num: "05", en: `Vault (${savedRecords.length})`, hi: `Saved (${savedRecords.length})` },
   ];
 
   return (
-    <div className="min-h-screen lg:p-5">
-      {/* Hidden shared file input */}
+    <div className="min-h-screen bg-[#F4F1EA] text-[#161615]">
       <input
         ref={fileInputRef}
         type="file"
@@ -560,531 +526,373 @@ export default function HomePage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleUploadFile(f);
+          if (f) handleUploadFile(f, "audit");
           e.target.value = "";
         }}
       />
 
-      {/* Dribbble Studio App Shell Container */}
-      <div className="print-clean-shell mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-[1440px] flex-col lg:flex-row overflow-clip bg-[#F7FAF9]/95 lg:rounded-[30px] border border-white/90 shadow-[0_24px_65px_-16px_rgba(15,23,42,0.10)]">
-        {/* Persistent Desktop Left Navigation Rail */}
-        <aside className="hidden lg:flex lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] w-[268px] shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/75 bg-white p-4 print:hidden">
-          <div className="space-y-4">
-            {/* Brand Lockup */}
-            <div className="flex items-center gap-3 px-1">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white shadow-sm shadow-teal-900/20">
-                <HeartPulse className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base font-extrabold tracking-tight text-slate-900">
-                    AushadhiScan
-                  </span>
-                  <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-teal-800">
-                    PWA
-                  </span>
-                </div>
-                <p className="text-[11px] font-medium text-slate-400">
-                  Clinical Safety Copilot
-                </p>
-              </div>
-            </div>
-
-            {/* Primary Navigation */}
-            <nav className="space-y-1">
-              <p className="px-3 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                {lang === "hi" ? "Workspace Views" : "Clinical Views"}
-              </p>
-              {navItems.map((nav) => {
-                const Icon = nav.icon;
-                const active = activeTab === nav.id;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => setActiveTab(nav.id)}
-                    className={`w-full flex items-center gap-2.5 rounded-2xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-                      active
-                        ? "bg-[#0F766E] text-white shadow-sm shadow-teal-900/15"
-                        : "text-slate-600 hover:bg-[#F3F8F7] hover:text-slate-900"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{lang === "hi" ? nav.labelHi : nav.labelEn}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Quick Clinical Case Switcher inside Sidebar */}
-            <div className="space-y-1.5">
-              <p className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                {lang === "hi" ? "OPD Demo Cases" : "Patient Case Presets"}
-              </p>
-              <div className="space-y-1.5">
-                {samples.map((sample) => {
-                  const isActive =
-                    activeSampleId === sample.id && !uploadedPreviewUrl && activeTab === "audit";
-                  return (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      onClick={() => handleSelectSample(sample.id)}
-                      className={`w-full rounded-2xl border p-2.5 text-left transition cursor-pointer ${
-                        isActive
-                          ? "border-teal-300 bg-teal-50/75 shadow-2xs"
-                          : "border-slate-200/75 bg-[#F9FBFA] hover:border-teal-200 hover:bg-white"
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        <span
-                          className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                            sample.id === "sample-infection-gap" ? "bg-amber-400" : "bg-rose-500"
-                          }`}
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold leading-snug text-slate-900">
-                            {sample.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                            {sample.patient}
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+      {/* Editorial Top Masthead */}
+      <header className="border-b-2 border-[#161615] bg-[#FFFDF9] print:hidden">
+        <div className="mx-auto max-w-[1400px] px-4 py-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-4">
+          {/* Expressive Serif Masthead Title */}
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight text-[#161615]">
+              AushadhiScan<span className="text-[#E13B22]">.</span>
+            </h1>
+            <span className="hidden md:inline-block font-mono text-[10px] font-bold uppercase tracking-widest text-stone-500 border-l border-[#D4CEC1] pl-3">
+              PRESCRIPTION SALT AUDITOR // OFFLINE FOLIO
+            </span>
           </div>
 
-          {/* Bottom Sidebar Dropzone CTA Card -> Opens Guided Dribbble 27883058 Smart Scanner */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={() => setDragActive(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragActive(false);
-              const f = e.dataTransfer.files?.[0];
-              if (f) handleUploadFile(f, "audit");
-            }}
-            onClick={() => setActiveTab("scan")}
-            className={`mt-4 rounded-3xl border-2 border-dashed p-3 text-center transition cursor-pointer ${
-              dragActive
-                ? "border-[#08B25A] bg-[#EAF9F0]"
-                : "border-[#08B25A]/35 bg-gradient-to-b from-[#EAF9F0]/80 to-white hover:border-[#08B25A]"
-            }`}
-          >
-            <div className="mx-auto mb-1.5 flex h-9 w-9 items-center justify-center rounded-2xl bg-[#08B25A] text-white shadow-xs">
-              <ScanLine className={`h-4 w-4 ${uploading ? "animate-bounce" : ""}`} />
-            </div>
-            <p className="text-xs font-extrabold text-slate-900">
-              {uploading
-                ? lang === "hi"
-                  ? "Scanning..."
-                  : "Scanning Rx..."
-                : lang === "hi"
-                ? "Smart Scan Parcha"
-                : "Smart Scan / Upload Rx"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              {lang === "hi" ? "Camera frame ya photo upload" : "Camera reticle or gallery"}
-            </p>
-          </div>
-        </aside>
-
-        {/* Main Dribbble Bento Workspace Canvas */}
-        <div className="flex flex-1 flex-col min-w-0">
-          {/* Top Workspace Toolbar */}
-          <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-md px-4 py-3.5 sm:px-6 print:hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Active Context / Mobile Brand */}
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <div className="flex lg:hidden h-8 w-8 items-center justify-center rounded-xl bg-[#0F766E] text-white">
-                    <HeartPulse className="h-4 w-4" />
-                  </div>
-                  <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">
-                    {prescription?.patient || "OPD Case"}
-                  </h1>
-                  <span className="hidden sm:inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-                    {prescription?.date || "Today"}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 truncate mt-0.5">
-                  {prescription?.clinic || "AushadhiScan Clinical Workspace"}
-                  {prescription?.notes ? ` · ${prescription.notes}` : ""}
-                </p>
-              </div>
-
-              {/* Action Controls */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${
-                    backendOnline
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-slate-200 bg-white text-slate-600"
-                  }`}
-                  title={`Engine mode: ${engineMode}`}
-                >
-                  {backendOnline ? (
-                    <>
-                      <Wifi className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>FastAPI Live ({medicinesIndexed} Salts)</span>
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="h-3.5 w-3.5 text-slate-500" />
-                      <span>Offline PWA Engine</span>
-                    </>
-                  )}
-                </div>
-
-                {/* Segmented Language Pill */}
-                <div className="inline-flex items-center rounded-full border border-slate-200 bg-[#F8FAFB] p-0.5">
-                  <span className="pl-2 pr-1 text-slate-400">
-                    <Languages className="h-3.5 w-3.5" />
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopAudio();
-                      setLang("en");
-                    }}
-                    className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
-                      lang === "en" ? "bg-[#0F766E] text-white" : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      stopAudio();
-                      setLang("hi");
-                    }}
-                    className={`rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
-                      lang === "hi" ? "bg-[#0F766E] text-white" : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    हिंदी / Hinglish
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("scan")}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#08B25A] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm shadow-emerald-900/15 hover:bg-[#07994D] transition cursor-pointer"
-                >
-                  <ScanLine className="h-3.5 w-3.5" />
-                  <span>{lang === "hi" ? "Scan Parcha" : "Smart Scan"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSaveOffline}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
-                >
-                  <BookmarkCheck className="h-3.5 w-3.5" />
-                  <span>{lang === "hi" ? "Offline Save Karein" : "Save Offline"}</span>
-                  {savedRecords.length > 0 ? (
-                    <span className="rounded-full bg-teal-500 px-1.5 py-0.2 text-[10px]">
-                      {savedRecords.length}
-                    </span>
-                  ) : null}
-                </button>
-              </div>
-            </div>
-
-            {/* Responsive Mobile Navigation + Quick Presets */}
-            <div className="mt-3 flex lg:hidden flex-wrap items-center gap-2">
-              {navItems.map((nav) => {
-                const active = activeTab === nav.id;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => setActiveTab(nav.id)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      active
-                        ? "bg-[#0F766E] text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {lang === "hi" ? nav.labelHi : nav.labelEn}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 cursor-pointer"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                {lang === "hi" ? "Upload Parcha" : "Upload Rx"}
-              </button>
-            </div>
-          </header>
-
-          {/* Print-Only Header */}
-          <div className="hidden print:block border-b-2 border-slate-800 pb-4 mb-6 px-4 pt-2">
-            <div className="flex items-start justify-between">
-              <div>
-                <h1 className="text-xl font-extrabold text-slate-900">
-                  AushadhiScan — Caregiver Daily Pill Sheet
-                </h1>
-                <p className="text-sm text-slate-700 mt-0.5">
-                  <strong>Patient:</strong> {prescription?.patient} · <strong>Clinic:</strong>{" "}
-                  {prescription?.clinic} · <strong>Date:</strong> {prescription?.date}
-                </p>
-              </div>
-              <span className="text-xs font-bold uppercase border border-slate-400 px-2 py-1 rounded">
-                Verify With Doctor / Pharmacist
+          {/* Right Controls: Live Engine + Language + Save + Scan Action */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex items-center gap-2 rounded border border-[#D4CEC1] bg-[#F4F1EA] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#161615]"
+              title={`Engine mode: ${engineMode}`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  backendOnline ? "bg-[#1B5E3F]" : "bg-amber-600"
+                }`}
+              />
+              <span>
+                {backendOnline ? `FastAPI Live · ${medicinesIndexed} Salts` : "Offline PWA Engine"}
               </span>
             </div>
-            {alerts.length > 0 ? (
-              <div className="mt-3 rounded-lg border border-red-400 bg-red-50 p-2.5 text-xs text-red-900">
-                <strong>Safety Flags ({alerts.length}): </strong>
-                {alerts.map((a) => (lang === "hi" ? a.title_hi : a.title_en)).join(" | ")}
-              </div>
-            ) : null}
-          </div>
 
-          {/* Workspace Body */}
-          <main className="flex-1 space-y-5 p-4 sm:p-6">
-            {/* Toast Notification */}
-            {toast ? (
-              <div
-                className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-bold shadow-lg print:hidden ${
-                  toast.tone === "amber"
-                    ? "border-amber-300 bg-amber-50 text-amber-950"
-                    : "border-teal-300 bg-slate-900 text-white"
+            <div className="inline-flex rounded border border-[#161615] bg-[#F4F1EA] p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  stopAudio();
+                  setLang("en");
+                }}
+                className={`rounded-sm px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition cursor-pointer ${
+                  lang === "en" ? "bg-[#161615] text-[#F4F1EA]" : "text-stone-600"
                 }`}
               >
-                <Sparkles className="h-4 w-4 text-teal-400 shrink-0" />
-                <span>{toast.msg}</span>
-              </div>
-            ) : null}
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopAudio();
+                  setLang("hi");
+                }}
+                className={`rounded-sm px-2.5 py-1 font-mono text-[11px] font-bold transition cursor-pointer ${
+                  lang === "hi" ? "bg-[#161615] text-[#F4F1EA]" : "text-stone-600"
+                }`}
+              >
+                हिंदी / Hinglish
+              </button>
+            </div>
 
-            {/* Mobile Scenario Switcher Strip */}
-            {activeTab === "audit" ? (
-              <div className="grid lg:hidden grid-cols-1 sm:grid-cols-3 gap-2 print:hidden">
-                {samples.map((sample) => {
-                  const isActive = activeSampleId === sample.id && !uploadedPreviewUrl;
-                  return (
-                    <button
-                      key={sample.id}
-                      type="button"
-                      onClick={() => handleSelectSample(sample.id)}
-                      className={`rounded-2xl border px-3 py-2 text-left cursor-pointer ${
-                        isActive
-                          ? "border-[#0F766E] bg-teal-50/70"
-                          : "border-slate-200 bg-white"
-                      }`}
-                    >
-                      <p className="text-xs font-bold text-slate-900 leading-snug">
-                        {sample.title}
-                      </p>
-                      <p className="text-[11px] text-slate-500">{sample.patient}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+            <button
+              type="button"
+              onClick={handleSaveOffline}
+              className="inline-flex items-center gap-1.5 rounded border border-[#161615] bg-[#FFFDF9] px-3 py-1.5 font-mono text-[11px] font-bold uppercase text-[#161615] hover:bg-[#EAE5DA] transition cursor-pointer"
+            >
+              <BookmarkCheck className="h-3.5 w-3.5" />
+              <span>{lang === "hi" ? "Save" : "Save"}</span>
+              {savedRecords.length > 0 ? (
+                <span className="rounded-sm bg-[#161615] px-1.5 text-[10px] text-white">
+                  {savedRecords.length}
+                </span>
+              ) : null}
+            </button>
 
-            {/* VIEW 0: Dribbble Shot 27883058 Smart Prescription Scanner Studio */}
-            {activeTab === "scan" ? (
-              <SmartScanStudio
-                lang={lang}
-                samples={samples}
-                activeBundle={{ prescription, items, alerts, timeline, summary }}
-                onSelectSampleScan={(sampleId) => handleSelectSample(sampleId, "scan")}
-                onUploadFileScan={(file) => handleUploadFile(file, "scan")}
-                onGoToAuditWorkspace={() => setActiveTab("audit")}
-                onGoToManualEdit={() => setActiveTab("audit")}
-              />
-            ) : null}
-
-            {/* VIEW 1: Main Audit Bento Workspace */}
-            {activeTab === "audit" ? (
-              <>
-                <BentoKpiStrip
-                  items={items}
-                  alerts={alerts}
-                  summary={summary}
-                  timeline={timeline}
-                  takenMap={takenMap}
-                  lang={lang}
-                />
-
-                {/* Clinical Disclaimer Pill Banner */}
-                <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/75 px-4 py-2.5 text-xs text-amber-950 print:hidden">
-                  <FileWarning className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-                  <p className="leading-relaxed">
-                    <strong>
-                      {lang === "hi" ? "Medical Disclaimer:" : "Clinical Safety Aid Only:"}
-                    </strong>{" "}
-                    {lang === "hi"
-                      ? "AushadhiScan parcha samajhne aur duplicate salt pakadne me madad karta hai. Kisi bhi dawai ko band karne ya dose badalne se pehle apne doctor ya pharmacist se zaroor confirm karein."
-                      : "AushadhiScan assists patients and caregivers in catching active-salt overlaps and organizing schedules. Always confirm unclear handwriting and final dosage changes with your doctor or licensed pharmacist."}
-                  </p>
-                </div>
-
-                {/* Split-Screen Scanner + Active Salt Card Inspector */}
-                <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start print:hidden">
-                  <div className="xl:col-span-5">
-                    <PrescriptionViewer
-                      prescription={prescription}
-                      items={items}
-                      uploadedPreviewUrl={uploadedPreviewUrl}
-                      activeItemId={activeItemId}
-                      onFocusItem={setActiveItemId}
-                      lang={lang}
-                    />
-                  </div>
-
-                  <div className="xl:col-span-7">
-                    <SafetyReviewPanel
-                      items={items}
-                      alerts={alerts}
-                      summary={summary}
-                      lang={lang}
-                      activeItemId={activeItemId}
-                      onFocusItem={setActiveItemId}
-                      onUpdateItem={handleUpdateItem}
-                      onAddItem={handleAddItem}
-                      onRemoveItem={handleRemoveItem}
-                      onRecheck={() => runRecheck(items)}
-                      rechecking={rechecking}
-                    />
-                  </div>
-                </section>
-
-                <PillTimeline
-                  timeline={timeline}
-                  lang={lang}
-                  takenMap={takenMap}
-                  onToggleTaken={handleToggleTaken}
-                  onSpeakText={handleSpeakText}
-                  speakingId={speakingId}
-                  onSpeakAll={handleSpeakAll}
-                  onPrint={() => window.print()}
-                />
-              </>
-            ) : null}
-
-            {/* VIEW 2: Focused Daily Pill Schedule */}
-            {activeTab === "schedule" ? (
-              <div className="space-y-5">
-                <BentoKpiStrip
-                  items={items}
-                  alerts={alerts}
-                  summary={summary}
-                  timeline={timeline}
-                  takenMap={takenMap}
-                  lang={lang}
-                />
-                <PillTimeline
-                  timeline={timeline}
-                  lang={lang}
-                  takenMap={takenMap}
-                  onToggleTaken={handleToggleTaken}
-                  onSpeakText={handleSpeakText}
-                  speakingId={speakingId}
-                  onSpeakAll={handleSpeakAll}
-                  onPrint={() => window.print()}
-                />
-              </div>
-            ) : null}
-
-            {/* VIEW 3: Verified Active Salt Registry */}
-            {activeTab === "catalog" ? (
-              <SaltCatalogView catalog={catalog} lang={lang} />
-            ) : null}
-
-            {/* VIEW 4: Offline Vault (IndexedDB) */}
-            {activeTab === "vault" || activeTab === "audit" ? (
-              <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3.5 print:hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-slate-100 text-slate-700">
-                      <Archive className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-sm font-extrabold text-slate-900">
-                        {lang === "hi"
-                          ? "Offline Saved Parche (IndexedDB Vault)"
-                          : "Offline Prescription Vault (IndexedDB)"}
-                      </h2>
-                      <p className="text-[11px] text-slate-500">
-                        {lang === "hi"
-                          ? "Internet na hone par bhi saved parcha aur schedule device se khulega."
-                          : "Stored locally inside your browser — available even completely offline."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-bold text-teal-800">
-                    <ShieldCheck className="h-3.5 w-3.5 text-teal-700" />
-                    {savedRecords.length} {lang === "hi" ? "Saved" : "Stored Locally"}
-                  </span>
-                </div>
-
-                {savedRecords.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F8FAFB] p-4 text-xs text-slate-500">
-                    {lang === "hi"
-                      ? 'Abhi koi parcha offline save nahi hai. Upar "Offline Save Karein" button dabayein.'
-                      : 'No prescriptions saved locally yet. Click "Save Offline" in the top bar to store this schedule.'}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {savedRecords.map((rec) => (
-                      <div
-                        key={rec.recordId}
-                        className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/90 bg-[#F8FAFB] p-3.5 hover:border-teal-300 transition"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleLoadSaved(rec)}
-                          className="min-w-0 flex-1 text-left cursor-pointer"
-                        >
-                          <p className="text-xs font-extrabold text-slate-900 truncate">
-                            {rec.prescription?.title || rec.prescription?.patient || rec.recordId}
-                          </p>
-                          <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                            {rec.items?.length || 0} meds · High Alerts:{" "}
-                            <span
-                              className={
-                                rec.summary?.high_risk_alerts > 0
-                                  ? "text-rose-600 font-bold"
-                                  : "text-teal-700 font-semibold"
-                              }
-                            >
-                              {rec.summary?.high_risk_alerts || 0}
-                            </span>
-                          </p>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteSaved(rec.recordId)}
-                          className="rounded-full p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
-                          title="Delete offline copy"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            ) : null}
-          </main>
+            <button
+              type="button"
+              onClick={() => setActiveTab("scan")}
+              className="inline-flex items-center gap-1.5 rounded bg-[#E13B22] px-3.5 py-1.5 font-mono text-[11px] font-bold uppercase text-white hover:bg-[#C8321B] transition cursor-pointer"
+            >
+              <ScanLine className="h-3.5 w-3.5" />
+              <span>{lang === "hi" ? "Scan Parcha" : "Smart Scan"}</span>
+              {uploading ? "..." : ""}
+            </button>
+          </div>
         </div>
+
+        {/* Clean Architectural Sub-Nav Strip */}
+        <div className="border-t border-[#D4CEC1] bg-[#EAE5DA]/55">
+          <div className="mx-auto max-w-[1400px] px-4 sm:px-6 flex flex-wrap items-center gap-1.5 py-2">
+            {navItems.map((nav) => {
+              const active = activeTab === nav.id;
+              return (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => setActiveTab(nav.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs font-bold uppercase transition cursor-pointer ${
+                    active
+                      ? "bg-[#161615] text-[#F4F1EA]"
+                      : "text-stone-700 hover:bg-[#D4CEC1]/50 hover:text-[#161615]"
+                  }`}
+                >
+                  <span className={active ? "text-[#FF6B52]" : "text-stone-400"}>{nav.num}</span>
+                  <span>{lang === "hi" ? nav.hi : nav.en}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      {/* Print-Only Header */}
+      <div className="hidden print:block border-b-2 border-[#161615] pb-4 mb-6 px-4 pt-2">
+        <h1 className="font-editorial text-2xl font-bold text-[#161615]">
+          AushadhiScan — Caregiver Daily Pill Folio
+        </h1>
+        <p className="font-mono text-xs text-stone-700 mt-1">
+          PATIENT: {prescription?.patient} · CLINIC: {prescription?.clinic} · DATE: {prescription?.date}
+        </p>
+        {alerts.length > 0 ? (
+          <div className="mt-3 border border-[#E13B22] p-2.5 font-mono text-xs text-[#E13B22]">
+            <strong>SAFETY FLAGS ({alerts.length}): </strong>
+            {alerts.map((a) => (lang === "hi" ? a.title_hi : a.title_en)).join(" | ")}
+          </div>
+        ) : null}
       </div>
+
+      {/* Main Content Canvas */}
+      <main className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 space-y-5">
+        {toast ? (
+          <div
+            className={`fixed bottom-5 right-5 z-50 rounded border-2 px-4 py-2.5 font-mono text-xs font-bold shadow-lg print:hidden ${
+              toast.tone === "amber"
+                ? "border-[#161615] bg-amber-100 text-[#161615]"
+                : "border-[#E13B22] bg-[#161615] text-[#F4F1EA]"
+            }`}
+          >
+            {toast.msg}
+          </div>
+        ) : null}
+
+        {/* Physical File-Folder Patient Case Strip (Shown in Audit Workspace) */}
+        {activeTab === "audit" ? (
+          <section className="space-y-2 print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-stone-500">
+                PATIENT CASE FOLDERS // SELECT RECORD TO AUDIT
+              </span>
+              <span className="font-mono text-[11px] font-bold text-[#161615]">
+                ACTIVE: {prescription?.patient} ({prescription?.date})
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {samples.map((sample, idx) => {
+                const isActive = activeSampleId === sample.id && !uploadedPreviewUrl;
+                return (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => handleSelectSample(sample.id, "audit")}
+                    className={`rounded-lg border px-3.5 py-2.5 text-left transition cursor-pointer ${
+                      isActive
+                        ? "border-[#161615] bg-[#161615] text-[#F4F1EA] shadow-[3px_3px_0px_#E13B22]"
+                        : "border-[#161615]/40 bg-[#FFFDF9] text-[#161615] hover:border-[#161615]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-mono text-[10px] font-bold uppercase ${
+                          isActive ? "text-stone-400" : "text-stone-500"
+                        }`}
+                      >
+                        CASE 0{idx + 1} · {sample.patient}
+                      </span>
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          sample.id === "sample-infection-gap" ? "bg-amber-500" : "bg-[#E13B22]"
+                        }`}
+                      />
+                    </div>
+                    <p className="text-xs font-bold leading-snug mt-1 truncate">{sample.title}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {/* VIEW 02: Optical Smart Scanner */}
+        {activeTab === "scan" ? (
+          <SmartScanStudio
+            lang={lang}
+            samples={samples}
+            activeBundle={{ prescription, items, alerts, timeline, summary }}
+            onSelectSampleScan={(sampleId) => handleSelectSample(sampleId, "scan")}
+            onUploadFileScan={(file) => handleUploadFile(file, "scan")}
+            onGoToAuditWorkspace={() => setActiveTab("audit")}
+            onGoToManualEdit={() => setActiveTab("audit")}
+          />
+        ) : null}
+
+        {/* VIEW 01: Audit Folio Workspace */}
+        {activeTab === "audit" ? (
+          <>
+            <BentoKpiStrip
+              items={items}
+              alerts={alerts}
+              summary={summary}
+              timeline={timeline}
+              takenMap={takenMap}
+              lang={lang}
+            />
+
+            {/* Architectural Safety Disclaimer Strip */}
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#161615]/40 bg-[#EAE5DA]/80 px-4 py-2.5 text-xs text-[#161615] print:hidden">
+              <FileWarning className="h-4 w-4 text-[#B45309] shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                <strong className="font-mono uppercase text-[11px]">
+                  {lang === "hi" ? "DISCLAIMER:" : "CLINICAL SAFETY AID:"}
+                </strong>{" "}
+                {lang === "hi"
+                  ? "AushadhiScan parcha samajhne aur repeat salt pakadne me madad karta hai — kisi bhi dawai ka dose badalne se pehle doctor ya pharmacist se zaroor confirm karein."
+                  : "AushadhiScan assists caregivers in spotting salt overlaps and organizing pill schedules. Always verify handwriting and final dosage changes with your doctor or licensed pharmacist."}
+              </p>
+            </div>
+
+            {/* Split-Screen Source Folio + Salt Composition Ledger */}
+            <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start print:hidden">
+              <div className="xl:col-span-5">
+                <PrescriptionViewer
+                  prescription={prescription}
+                  items={items}
+                  uploadedPreviewUrl={uploadedPreviewUrl}
+                  activeItemId={activeItemId}
+                  onFocusItem={setActiveItemId}
+                  lang={lang}
+                />
+              </div>
+
+              <div className="xl:col-span-7">
+                <SafetyReviewPanel
+                  items={items}
+                  alerts={alerts}
+                  summary={summary}
+                  lang={lang}
+                  activeItemId={activeItemId}
+                  onFocusItem={setActiveItemId}
+                  onUpdateItem={handleUpdateItem}
+                  onAddItem={handleAddItem}
+                  onRemoveItem={handleRemoveItem}
+                  onRecheck={() => runRecheck(items)}
+                  rechecking={rechecking}
+                />
+              </div>
+            </section>
+
+            <PillTimeline
+              timeline={timeline}
+              lang={lang}
+              takenMap={takenMap}
+              onToggleTaken={handleToggleTaken}
+              onSpeakText={handleSpeakText}
+              speakingId={speakingId}
+              onSpeakAll={handleSpeakAll}
+              onPrint={() => window.print()}
+            />
+          </>
+        ) : null}
+
+        {/* VIEW 03: Daily Pill Schedule */}
+        {activeTab === "schedule" ? (
+          <div className="space-y-5">
+            <BentoKpiStrip
+              items={items}
+              alerts={alerts}
+              summary={summary}
+              timeline={timeline}
+              takenMap={takenMap}
+              lang={lang}
+            />
+            <PillTimeline
+              timeline={timeline}
+              lang={lang}
+              takenMap={takenMap}
+              onToggleTaken={handleToggleTaken}
+              onSpeakText={handleSpeakText}
+              speakingId={speakingId}
+              onSpeakAll={handleSpeakAll}
+              onPrint={() => window.print()}
+            />
+          </div>
+        ) : null}
+
+        {/* VIEW 04: Salt Index */}
+        {activeTab === "catalog" ? <SaltCatalogView catalog={catalog} lang={lang} /> : null}
+
+        {/* VIEW 05: Offline Vault */}
+        {activeTab === "vault" || activeTab === "audit" ? (
+          <section className="rounded-xl border border-[#161615] bg-[#FFFDF9] overflow-hidden print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4CEC1] bg-[#EAE5DA]/55 px-5 py-3">
+              <div className="flex items-center gap-2">
+                <Archive className="h-4 w-4 text-[#161615]" />
+                <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-[#161615]">
+                  {lang === "hi"
+                    ? "OFFLINE DEVICE VAULT (INDEXEDDB)"
+                    : "OFFLINE PRESCRIPTION VAULT (INDEXEDDB)"}
+                </h2>
+              </div>
+              <span className="font-mono text-xs font-bold text-[#1B5E3F]">
+                {savedRecords.length} STORED
+              </span>
+            </div>
+
+            <div className="p-4">
+              {savedRecords.length === 0 ? (
+                <p className="font-mono text-xs text-stone-500">
+                  {lang === "hi"
+                    ? 'Abhi koi parcha save nahi hai. Upar "Save" button dabayein.'
+                    : 'No saved records yet. Click "Save" in the masthead to store offline.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {savedRecords.map((rec) => (
+                    <div
+                      key={rec.recordId}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#D4CEC1] bg-[#F4F1EA]/70 p-3 hover:border-[#161615] transition"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSaved(rec)}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <p className="text-xs font-bold text-[#161615] truncate">
+                          {rec.prescription?.title || rec.prescription?.patient || rec.recordId}
+                        </p>
+                        <p className="font-mono text-[10px] text-stone-600 mt-0.5">
+                          {rec.items?.length || 0} MEDS · HIGH ALERTS:{" "}
+                          <span
+                            className={
+                              rec.summary?.high_risk_alerts > 0
+                                ? "text-[#E13B22] font-bold"
+                                : "text-[#1B5E3F] font-bold"
+                            }
+                          >
+                            {rec.summary?.high_risk_alerts || 0}
+                          </span>
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSaved(rec.recordId)}
+                        className="rounded p-1.5 text-stone-500 hover:text-[#E13B22] cursor-pointer"
+                        title="Delete offline copy"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
+      </main>
     </div>
   );
 }

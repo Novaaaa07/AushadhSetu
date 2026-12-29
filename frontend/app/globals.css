@@ -1,58 +1,60 @@
 @import "tailwindcss";
 
 :root {
-  --background: #EAF2F0;
-  --foreground: #0F172A;
-  --surface: #FFFFFF;
-  --surface-subtle: #F6F9F8;
-  --clinical-teal: #0F766E;
-  --scanner-emerald: #08B25A;
+  --background: #F4F1EA;
+  --foreground: #161615;
+  --surface: #FFFDF9;
+  --surface-muted: #EAE5DA;
+  --border-ink: #D4CEC1;
+  --vermilion: #E13B22;
+  --forest: #1B5E3F;
+  --ochre: #B45309;
+  --cobalt: #1D4ED8;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-jakarta-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
 body {
   background-color: var(--background);
-  background-image:
-    radial-gradient(circle at 12% 10%, rgba(15, 118, 110, 0.11), transparent 38%),
-    radial-gradient(circle at 88% 14%, rgba(56, 189, 248, 0.11), transparent 40%),
-    radial-gradient(circle at 50% 95%, rgba(8, 178, 90, 0.08), transparent 45%);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-feature-settings: "ss01", "cv02";
+}
+
+.font-editorial {
+  font-family: var(--font-serif), Georgia, serif;
 }
 
 .font-hand {
   font-family: var(--font-caveat), cursive;
 }
 
-.font-scanner {
-  font-family: var(--font-nunito), var(--font-sans);
-}
-
-.bg-dot-clinical {
-  background-color: #F2F6F5;
-  background-image: radial-gradient(rgba(15, 118, 110, 0.14) 1px, transparent 1px);
-  background-size: 16px 16px;
+.bg-folio-grid {
+  background-color: #EAE5DA;
+  background-image:
+    linear-gradient(to right, rgba(22, 22, 21, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 22, 21, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 @keyframes scanLaser {
   0% {
-    top: 10%;
-    opacity: 0.45;
+    top: 8%;
+    opacity: 0.5;
   }
   50% {
-    top: 86%;
+    top: 88%;
     opacity: 1;
   }
   100% {
-    top: 10%;
-    opacity: 0.45;
+    top: 8%;
+    opacity: 0.5;
   }
 }
 
@@ -68,19 +70,10 @@ body {
 
   body {
     background: #ffffff !important;
-    background-image: none !important;
-    color: #0f172a !important;
+    color: #161615 !important;
   }
 
   .print\:hidden {
     display: none !important;
-  }
-
-  .print-clean-shell {
-    border: none !important;
-    box-shadow: none !important;
-    background: #ffffff !important;
-    margin: 0 !important;
-    padding: 0 !important;
   }
 }
